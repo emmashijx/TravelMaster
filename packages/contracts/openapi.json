@@ -1,0 +1,285 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TravelMaster API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/trips": {
+      "get": {
+        "operationId": "listTrips",
+        "summary": "列出当前账号所属旅行。没有成员关系时返回空数组。",
+        "responses": {
+          "200": {
+            "description": "可访问的旅行",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Trip"
+                  }
+                },
+                "examples": {
+                  "member": {
+                    "value": [
+                      {
+                        "name": "京都周末",
+                        "destination": "京都",
+                        "startDate": "2027-03-20",
+                        "endDate": "2027-03-22",
+                        "timeZone": "Asia/Tokyo",
+                        "id": "demo-kyoto",
+                        "role": "owner"
+                      }
+                    ]
+                  },
+                  "nonMember": {
+                    "value": []
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "登录后方可访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "请先登录。"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createTrip",
+        "summary": "创建旅行并授予当前账号所有者权限",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTripInput"
+              },
+              "example": {
+                "name": "京都周末",
+                "destination": "京都",
+                "startDate": "2027-03-20",
+                "endDate": "2027-03-22",
+                "timeZone": "Asia/Tokyo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "已创建",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trip"
+                },
+                "example": {
+                  "name": "京都周末",
+                  "destination": "京都",
+                  "startDate": "2027-03-20",
+                  "endDate": "2027-03-22",
+                  "timeZone": "Asia/Tokyo",
+                  "id": "demo-kyoto",
+                  "role": "owner"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "字段无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "code": "INVALID_INPUT",
+                  "message": "结束日期不能早于开始日期。"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "登录后方可访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "请先登录。"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Trip": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "destination",
+          "startDate",
+          "endDate",
+          "timeZone",
+          "id",
+          "role"
+        ],
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "destination": {
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "startDate": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Local calendar date (YYYY-MM-DD)",
+            "type": "string"
+          },
+          "endDate": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Local calendar date (YYYY-MM-DD)",
+            "type": "string"
+          },
+          "timeZone": {
+            "maxLength": 100,
+            "pattern": "^[A-Za-z][A-Za-z0-9_+/-]*$",
+            "description": "IANA time-zone identifier",
+            "type": "string"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "const": "owner",
+                "type": "string"
+              },
+              {
+                "const": "editor",
+                "type": "string"
+              },
+              {
+                "const": "viewer",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      },
+      "CreateTripInput": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "destination",
+          "startDate",
+          "endDate",
+          "timeZone"
+        ],
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "destination": {
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "startDate": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Local calendar date (YYYY-MM-DD)",
+            "type": "string"
+          },
+          "endDate": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Local calendar date (YYYY-MM-DD)",
+            "type": "string"
+          },
+          "timeZone": {
+            "maxLength": 100,
+            "pattern": "^[A-Za-z][A-Za-z0-9_+/-]*$",
+            "description": "IANA time-zone identifier",
+            "type": "string"
+          }
+        }
+      },
+      "ApiError": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "const": "INVALID_INPUT",
+                "type": "string"
+              },
+              {
+                "const": "UNAUTHENTICATED",
+                "type": "string"
+              },
+              {
+                "const": "FORBIDDEN",
+                "type": "string"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "responses": {
+      "Forbidden": {
+        "description": "已登录但无执行指定旅行操作的权限，供后续逐条操作复用",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "code": "FORBIDDEN",
+              "message": "你没有执行此操作的权限。"
+            }
+          }
+        }
+      }
+    }
+  }
+}
