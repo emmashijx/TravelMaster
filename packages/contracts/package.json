@@ -1,0 +1,12 @@
+{
+  "name": "@travelmaster/contracts",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/trips.ts",
+    "./demo": "./src/demo.ts"
+  },
+  "dependencies": {
+    "@sinclair/typebox": "0.34.52"
+  }
+}

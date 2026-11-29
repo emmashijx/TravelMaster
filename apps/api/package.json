@@ -1,0 +1,12 @@
+{
+  "name": "@travelmaster/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/dev.ts"
+  },
+  "dependencies": {
+    "@travelmaster/contracts": "workspace:*",
+    "fastify": "5.12.8"
+  }
+}
