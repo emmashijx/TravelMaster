@@ -28,5 +28,115 @@ input, select, button { min-width: 0; min-height: 2.65rem; border: 1px solid #ba
 input { width: 100%; }
 button { justify-self: start; background: #225a46; color: white; padding-inline: 1rem; }
 button:disabled { opacity: .6; }
+
+.trip-picker { display: grid; gap: .25rem; min-width: 0; }
+.trip-picker-control {
+  display: flex;
+  align-items: center;
+  min-height: 2.65rem;
+  border: 1px solid #bacbc0;
+  border-radius: .375rem;
+  background: #fff;
+}
+.trip-picker-control:focus-within {
+  border-color: #225a46;
+  outline: 2px solid #225a46;
+  outline-offset: 1px;
+}
+.trip-picker-control input { min-height: 2.5rem; border: 0; outline: 0; background: transparent; }
+.trip-picker-control input::placeholder { color: #486057; }
+.trip-picker-chips {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem;
+  min-width: 0;
+  padding: .2rem .25rem;
+}
+.trip-picker-chips input { flex: 1 1 8rem; min-height: 2.1rem; width: auto; }
+.trip-picker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .15rem;
+  max-width: 100%;
+  padding-inline-start: .5rem;
+  border-radius: .25rem;
+  background: #e8f1eb;
+  font-size: .875rem;
+}
+.trip-picker-trigger, .trip-picker-remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  color: #225a46;
+  background: transparent;
+  cursor: pointer;
+}
+.trip-picker-trigger { align-self: stretch; width: 2.5rem; }
+.trip-picker-remove { position: relative; width: 1.75rem; min-height: 1.75rem; }
+.trip-picker-trigger:hover, .trip-picker-remove:hover { background: #eff5f0; }
+.trip-picker-trigger::before {
+  width: .5rem;
+  height: .5rem;
+  margin-top: -.25rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  content: "";
+}
+.trip-picker-remove::before, .trip-picker-remove::after {
+  position: absolute;
+  width: .65rem;
+  height: 1.5px;
+  background: currentColor;
+  content: "";
+}
+.trip-picker-remove::before { transform: rotate(45deg); }
+.trip-picker-remove::after { transform: rotate(-45deg); }
+.trip-picker-positioner { z-index: 10; width: var(--anchor-width); max-width: var(--available-width); }
+.trip-picker-popup {
+  overflow: hidden;
+  border: 1px solid #bacbc0;
+  border-radius: .375rem;
+  background: #fff;
+  box-shadow: 0 .35rem 1rem #24332e20;
+}
+.trip-picker-list {
+  max-height: min(16rem, calc(var(--available-height) - 2px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: .25rem;
+  padding: .25rem;
+}
+.trip-picker-list:empty { padding: 0; }
+.trip-picker-option {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .125rem .7rem;
+  min-height: 2.5rem;
+  padding: .55rem 1.8rem .55rem .55rem;
+  border-radius: .25rem;
+  cursor: pointer;
+}
+.trip-picker-option[data-highlighted] { background: #e8f1eb; }
+.trip-picker-option[data-selected] { color: #225a46; font-weight: 600; }
+.trip-picker-detail, .trip-picker-empty { color: #486057; font-size: .875rem; overflow-wrap: anywhere; }
+.trip-picker-detail { font-weight: 400; }
+.trip-picker-empty:not(:empty) { padding: .65rem .8rem; }
+.trip-picker-check {
+  position: absolute;
+  inset: .85rem .7rem auto auto;
+  width: .4rem;
+  height: .65rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
 @media (max-width: 42rem) { .workspace { grid-template-columns: 1fr; } }
 @media (max-width: 24rem) { .dates { grid-template-columns: 1fr; } }

@@ -8,6 +8,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@base-ui/react": "1.7.0",
     "@travelmaster/contracts": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1"
