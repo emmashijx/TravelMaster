@@ -1,0 +1,28 @@
+:root {
+  --cream: #fff7e6;
+  --blush: #f7c8d3;
+  --rose: #b46a72;
+  --sage: #a8b58a;
+  --mist: #a9b7c6;
+  --midnight: #2d3a47;
+  --action: #874852;
+  --muted: #59636a;
+  --surface: #fffcf5;
+  --line: #b5b39f;
+  color: var(--midnight);
+  background: var(--cream);
+  accent-color: var(--action);
+  scrollbar-color: var(--rose) var(--cream);
+}
+body { background: var(--cream); color: var(--midnight); }
+::selection { background: var(--blush); color: var(--midnight); }
+input, textarea { caret-color: var(--action); }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+:focus-visible { outline: 3px solid var(--action); outline-offset: 3px; }
+button { background: var(--action); color: var(--cream); border-color: var(--action); }
+button.secondary { background: var(--blush); color: var(--midnight); border-color: var(--rose); }
+input, select, textarea { color: var(--midnight); background: var(--surface); border-color: var(--line); }
+a { color: var(--action); }
+p, small { color: var(--muted); }
+p[role="alert"] { color: var(--action); }
+.panel .desc, .panel small { color: var(--midnight); }
