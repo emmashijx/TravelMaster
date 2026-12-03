@@ -53,3 +53,11 @@ npm run dev -- --hostname 127.0.0.1
 | [`docs/chatgpt/`](docs/chatgpt/) | [「旅行网站原型 czech」对话存档](docs/chatgpt/czech-travel-website-prototype.md) |
 
 旅行记录保存在运行环境的 D1 数据库中。托管版本通过 ChatGPT Sites 验证用户身份，空间成员共享数据，成员范围由站点的访问设置控制。
+
+## 漫游手记界面同步
+
+新版 Web 的旅行工作区已同步「漫游手记」的每日行程、预约与凭证、待办、记账筛选和 JSON 备份导出。左侧增加旅行切换与新建入口，新建旅行继续使用原有国家多选、日期和时区表单。每趟旅行的行程与支出使用独立的浏览器存储，和参考站点相同；这些记录当前不通过共享 API 同步。参考站点的浏览器记录不会自动迁移。
+
+`apps/web/src/notebook-template.ts` 保留参考页面的样式与交互，工作区以同源独立文档隔离样式。Vite 的部署子路径为 `/travelmaster/`。现有旅行列表 API 仍需单独提供；当前仓库的 API 仅供本地模拟使用。
+
+生产同步包由 `apps/web/scripts/patch-live-notebook.mjs <baseline-js> <output-dir>` 在本地生成。脚本校验既有线上 bundle 的 SHA-256，并复用该版本的认证与旅行 API 客户端。输出目录还需复制原发布包的 `index-DVPSr3XY.css` 和 `trip-form-c6f77d657ea7.css`。已部署至 `/srv/emma/apps/travelmaster/dist/`，访问地址为 `https://emma.ey-cn.com/travelmaster/`。独立 Caddy 路由的更新前备份位于 `/srv/emma/travelmaster/releases/travelmaster-before-notebook-20261203.caddy`，原静态目录仍保留。
