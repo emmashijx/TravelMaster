@@ -54,7 +54,7 @@ const chunk = bundle.output.find(item => item.type === "chunk");
 const stylesheet = bundle.output.find(item => item.type === "asset" && item.fileName.endsWith(".css"));
 if (!chunk || !stylesheet) throw new Error("Trip form build did not emit JavaScript and CSS.");
 
-const replacement = 'function uu(props){return (0,W.jsx)(releaseTripForm.TripForm,{...props,defaultTimeZone:"Asia/Shanghai"})}';
+const replacement = "function uu(props){return (0,W.jsx)(releaseTripForm.TripForm,props)}";
 const adapter = `
 const releaseTripForm = (function(ReleaseReact, ReleaseReactDOM, ReleaseReactJSX) {
   const require = name => {

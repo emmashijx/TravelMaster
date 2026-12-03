@@ -76,24 +76,26 @@ export function TimeZoneSelector({ value, onChange }: {
 }) {
   const id = useId();
   const anchor = useRef<HTMLDivElement>(null);
+  const options = value && !timeZones.some(zone => zone.id === value.id) ? [value, ...timeZones] : timeZones;
 
   return (
     <div className="trip-picker">
       <label htmlFor={id}>旅行时区</label>
       <Combobox.Root
         autoHighlight
-        items={timeZones}
+        items={options}
         value={value}
         onValueChange={onChange}
         itemToStringLabel={option => option.id}
         filter={matchesTravelOption}
       >
         <div className="trip-picker-control" ref={anchor}>
-          <Combobox.Input id={id} placeholder="选择或搜索时区" aria-required="true" />
+          <Combobox.Input id={id} placeholder="选择或搜索时区" aria-describedby={`${id}-hint`} aria-required="true" />
           <PickerTrigger label="展开时区列表" />
         </div>
         <OptionList anchor={anchor} empty="找不到匹配的时区" />
       </Combobox.Root>
+      <small id={`${id}-hint`} className="trip-picker-detail">时区根据首个目的地自动填写，也可手动调整。</small>
     </div>
   );
 }

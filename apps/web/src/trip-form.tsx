@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import type { CreateTripInput } from "@travelmaster/contracts";
-import { countries, timeZones } from "./travel-options.ts";
+import { countries, readTimeZone, timeZoneForCountry } from "./travel-options.ts";
 import type { TravelOption } from "./travel-options.ts";
 import { DestinationSelector, TimeZoneSelector } from "./travel-selectors.tsx";
 import "./travel-selectors.css";
@@ -19,22 +19,26 @@ function readDestinations(destination: string): TravelOption[] {
   return [{ id: "", label: destination, detail: "" }];
 }
 
-function readTimeZone(id: string): TravelOption | null {
-  if (!id) return null;
-  return timeZones.find(zone => zone.id === id) ?? { id, label: id, detail: id };
-}
-
-export function TripForm({ initial, defaultTimeZone = "", disabled, onSave }: {
+export function TripForm({ initial, disabled, onSave }: {
   initial?: CreateTripInput;
-  defaultTimeZone?: string;
   disabled?: boolean;
   onSave: (input: CreateTripInput) => Promise<void>;
 }) {
   const [destinations, setDestinations] = useState(() => readDestinations(initial?.destination ?? ""));
-  const [timeZone, setTimeZone] = useState(() => readTimeZone(initial?.timeZone ?? defaultTimeZone));
+  const [timeZone, setTimeZone] = useState(() => readTimeZone(initial?.timeZone));
   const [destinationChanged, setDestinationChanged] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+
+  function updateDestinations(next: TravelOption[]) {
+    const firstCountry = destinations.find(country => country.id)?.id;
+    const nextFirstCountry = next.find(country => country.id)?.id;
+    if (firstCountry !== nextFirstCountry) {
+      setTimeZone(timeZoneForCountry(nextFirstCountry));
+    }
+    setDestinations(next);
+    setDestinationChanged(true);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,7 +65,7 @@ export function TripForm({ initial, defaultTimeZone = "", disabled, onSave }: {
       if (!initial) {
         form.reset();
         setDestinations([]);
-        setTimeZone(readTimeZone(defaultTimeZone));
+        setTimeZone(null);
       }
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "保存失败。");
@@ -73,10 +77,7 @@ export function TripForm({ initial, defaultTimeZone = "", disabled, onSave }: {
   return (
     <form onSubmit={submit}>
       <label>名称<input name="name" required maxLength={100} defaultValue={initial?.name} /></label>
-      <DestinationSelector value={destinations} onChange={value => {
-        setDestinations(value);
-        setDestinationChanged(true);
-      }} />
+      <DestinationSelector value={destinations} onChange={updateDestinations} />
       <div className="dates">
         <label>开始日期<input name="startDate" type="date" required defaultValue={initial?.startDate} /></label>
         <label>结束日期<input name="endDate" type="date" required defaultValue={initial?.endDate} /></label>

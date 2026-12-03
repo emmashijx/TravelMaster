@@ -1,3 +1,5 @@
+import { countryTimeZones } from "./country-time-zones.ts";
+
 export type TravelOption = {
   id: string;
   label: string;
@@ -5,28 +7,11 @@ export type TravelOption = {
   keywords?: string;
 };
 
-// ISO 3166-1 alpha-2 codes. Intl provides the localized display names.
-const countryCodes = `
-  AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE
-  BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD
-  CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM
-  DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF
-  GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU
-  ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN
-  KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME
-  MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA
-  NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM
-  PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI
-  SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK
-  TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI
-  VN VU WF WS YE YT ZA ZM ZW
-`.trim().split(/\s+/);
-
 const chineseRegion = new Intl.DisplayNames("zh-CN", { type: "region" });
 const englishRegion = new Intl.DisplayNames("en", { type: "region" });
 const countryOrder = new Intl.Collator("zh-CN-u-co-pinyin");
 
-export const countries = countryCodes.map(id => ({
+export const countries = Object.keys(countryTimeZones).map(id => ({
   id,
   label: chineseRegion.of(id) ?? id,
   detail: englishRegion.of(id) ?? id,
@@ -55,14 +40,31 @@ const zoneCityNames: Record<string, string> = {
   "Pacific/Auckland": "奥克兰",
 };
 
+function describeTimeZone(id: string): TravelOption {
+  const formatter = new Intl.DateTimeFormat("zh-CN", { timeZone: id, timeZoneName: "longGeneric" });
+  const name = formatter.formatToParts().find(part => part.type === "timeZoneName")?.value;
+  return { id, label: name ?? id, detail: id, keywords: zoneCityNames[id] };
+}
+
 export const timeZones: TravelOption[] = [
   { id: "UTC", label: "协调世界时", detail: "UTC" },
-  ...Intl.supportedValuesOf("timeZone").map(id => {
-    const formatter = new Intl.DateTimeFormat("zh-CN", { timeZone: id, timeZoneName: "longGeneric" });
-    const name = formatter.formatToParts().find(part => part.type === "timeZoneName")?.value;
-    return { id, label: name ?? id, detail: id, keywords: zoneCityNames[id] };
-  }),
+  ...Intl.supportedValuesOf("timeZone").map(describeTimeZone),
 ];
+
+export function readTimeZone(id: string | null | undefined): TravelOption | null {
+  if (!id) return null;
+  const known = timeZones.find(zone => zone.id === id);
+  if (known) return known;
+  try {
+    return describeTimeZone(id);
+  } catch {
+    return { id, label: id, detail: id };
+  }
+}
+
+export function timeZoneForCountry(countryId: string | undefined): TravelOption | null {
+  return countryId ? readTimeZone(countryTimeZones[countryId]) : null;
+}
 
 function normalizeSearch(text: string) {
   return text.normalize("NFKD").replace(/[\p{M}'’]/gu, "").replace(/[/_-]+/g, " ").toLowerCase();
