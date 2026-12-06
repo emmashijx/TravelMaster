@@ -1,0 +1,48 @@
+.itinerary-import {
+  width: min(56rem, calc(100vw - 2rem));
+  max-height: 90dvh;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--midnight);
+}
+.itinerary-import[open] { display: flex; flex-direction: column; }
+.itinerary-import::backdrop { background: #2d3a4773; }
+.itinerary-import-header, .itinerary-import-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin: 0;
+  padding: 1rem 1.25rem;
+}
+.itinerary-import-header { border-bottom: 1px solid var(--line); }
+.itinerary-import-footer { border-top: 1px solid var(--line); }
+.itinerary-import h2 { margin: 0 0 .35rem; }
+.itinerary-import-content { overflow: auto; padding: 1rem 1.25rem; }
+.itinerary-import-content > p { margin: .75rem 0; }
+.itinerary-import-file { max-width: 32rem; }
+.itinerary-import-file input::file-selector-button { margin-inline-end: .6rem; }
+.itinerary-import-hint { font-size: .875rem; }
+.itinerary-import-rows { display: grid; gap: .8rem; padding: 0; list-style: none; }
+.itinerary-import-row {
+  display: grid;
+  grid-template-columns: auto minmax(8rem, 1.4fr) minmax(8rem, 1fr) minmax(6rem, .8fr) minmax(5rem, .65fr);
+  gap: .5rem .65rem;
+  align-items: end;
+  padding: .75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.itinerary-import-row label { min-width: 0; font-size: .875rem; }
+.itinerary-import-check { display: flex; align-items: center; min-height: 2.65rem; white-space: nowrap; }
+.itinerary-import-check input { width: 1rem; min-height: auto; }
+.itinerary-import-notes, .itinerary-import-issue { grid-column: 2 / -1; }
+.itinerary-import-notes textarea { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: .4rem .6rem; font: inherit; }
+.itinerary-import-issue { color: var(--action); font-size: .875rem; }
+@media (max-width: 44rem) {
+  .itinerary-import-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .itinerary-import-check, .itinerary-import-title, .itinerary-import-notes, .itinerary-import-issue { grid-column: 1 / -1; }
+}

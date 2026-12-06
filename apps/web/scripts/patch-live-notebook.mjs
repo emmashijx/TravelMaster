@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
-import {resolve,join} from 'node:path';
+import {resolve,join,basename,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {build} from 'vite';
 const [baseline,output]=process.argv.slice(2).map(p=>resolve(p));
@@ -12,13 +12,58 @@ if(digest(script)!==expected)throw Error('Unrecognized production release');
 const original='(0,W.jsx)(Su,{client:e,workspace:e,account:t},t.id)';
 const mount=script.lastIndexOf('{let e=nu();(0,Ml.createRoot)');
 if(mount<0||script.split(original).length!==2)throw Error('Unrecognized production mount');
-const [bundle]=await build({configFile:false,logLevel:'error',define:{'process.env.NODE_ENV':JSON.stringify('production')},build:{write:false,minify:false,cssMinify:false,lib:{entry:fileURLToPath(new URL('../src/notebook-workspace.tsx',import.meta.url)),name:'TravelMasterNotebook',formats:['iife']},rolldownOptions:{external:['react','react-dom','react/jsx-runtime'],output:{globals:{react:'ReleaseReact','react-dom':'ReleaseReactDOM','react/jsx-runtime':'ReleaseReactJSX'}}}}});
+const readerBundle = await build({
+  configFile: false,
+  base: './',
+  logLevel: 'error',
+  build: {
+    write: false,
+    assetsInlineLimit: 0,
+    rolldownOptions: {
+      input: fileURLToPath(new URL('../src/itinerary-files.ts', import.meta.url)),
+      preserveEntrySignatures: 'strict',
+    },
+  },
+});
+const reader = readerBundle.output.find(item => item.type === 'chunk' && item.isEntry);
+if (!reader) throw Error('Missing document reader entry');
+const readerSource = './itinerary-files.ts';
+
+const [bundle] = await build({
+  configFile: false,
+  logLevel: 'error',
+  define: {'process.env.NODE_ENV': JSON.stringify('production')},
+  build: {
+    write: false,
+    minify: false,
+    cssMinify: false,
+    lib: {
+      entry: fileURLToPath(new URL('../src/notebook-workspace.tsx', import.meta.url)),
+      name: 'TravelMasterNotebook',
+      formats: ['iife'],
+    },
+    rolldownOptions: {
+      external: ['react', 'react-dom', 'react/jsx-runtime', readerSource],
+      output: {
+        globals: { react: 'ReleaseReact', 'react-dom': 'ReleaseReactDOM', 'react/jsx-runtime': 'ReleaseReactJSX' },
+      },
+    },
+  },
+});
 const js=bundle.output.find(x=>x.type==='chunk');const css=bundle.output.find(x=>x.type==='asset'&&x.fileName.endsWith('.css'));
 if(!js||!css)throw Error('Missing workspace output');
-const adapter=`\nconst releaseNotebook=(function(ReleaseReact,ReleaseReactDOM,ReleaseReactJSX){const require=name=>{if(name==='react')return ReleaseReact;throw Error('Unexpected import '+name)};${js.code};return TravelMasterNotebook;})(U,c(),W);\n`;
+const readerImport = `import(${JSON.stringify(readerSource)})`;
+if (js.code.split(readerImport).length !== 2) throw Error('Missing lazy document reader import');
+const notebookCode = js.code.replace(readerImport, `import(${JSON.stringify('./' + basename(reader.fileName))})`);
+const adapter=`\nconst releaseNotebook=(function(ReleaseReact,ReleaseReactDOM,ReleaseReactJSX){const require=name=>{if(name==='react')return ReleaseReact;throw Error('Unexpected import '+name)};${notebookCode};return TravelMasterNotebook;})(U,c(),W);\n`;
 const patched=script.slice(0,mount)+adapter+script.slice(mount).replace(original,'(0,W.jsx)(releaseNotebook.TripWorkspace,{client:e,canCreate:true},t.id)');
 const name=`notebook-${digest(patched).slice(0,12)}.js`,style=`notebook-${digest(css.source).slice(0,12)}.css`;
 await mkdir(join(output,'assets'),{recursive:true});
+await Promise.all(readerBundle.output.map(async item => {
+  const path = join(output, item.fileName);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, item.type === 'chunk' ? item.code : item.source);
+}));
 await writeFile(join(output,'assets',name),patched);await writeFile(join(output,'assets',style),css.source);
 await writeFile(join(output,'index.html'),`<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TravelMaster</title><script type="module" src="./assets/${name}"></script><link rel="stylesheet" href="./assets/index-DVPSr3XY.css"><link rel="stylesheet" href="./assets/trip-form-c6f77d657ea7.css"><link rel="stylesheet" href="./assets/${style}"></head><body><div id="root"></div></body></html>`);
 console.log(output);
