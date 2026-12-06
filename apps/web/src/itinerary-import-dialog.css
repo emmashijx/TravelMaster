@@ -26,6 +26,18 @@
 .itinerary-import-file { max-width: 32rem; }
 .itinerary-import-file input::file-selector-button { margin-inline-end: .6rem; }
 .itinerary-import-hint { font-size: .875rem; }
+.itinerary-import-groups, .itinerary-import-year {
+  margin: .75rem 0;
+  padding: .6rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.itinerary-import-groups, .itinerary-import-year > div { display: flex; flex-wrap: wrap; gap: .65rem 1rem; }
+.itinerary-import-year p { margin: 0 0 .55rem; }
+.itinerary-import-groups label, .itinerary-import-year label { display: inline-flex; align-items: center; gap: .4rem; }
+.itinerary-import-groups input, .itinerary-import-year input { width: 1rem; min-height: auto; }
+.itinerary-import-group-preview { margin: .6rem 0; }
+.itinerary-import-group-preview summary { padding: .45rem 0; cursor: pointer; }
 .itinerary-import-rows { display: grid; gap: .8rem; padding: 0; list-style: none; }
 .itinerary-import-row {
   display: grid;
@@ -39,10 +51,11 @@
 .itinerary-import-row label { min-width: 0; font-size: .875rem; }
 .itinerary-import-check { display: flex; align-items: center; min-height: 2.65rem; white-space: nowrap; }
 .itinerary-import-check input { width: 1rem; min-height: auto; }
-.itinerary-import-notes, .itinerary-import-issue { grid-column: 2 / -1; }
+.itinerary-import-notes, .itinerary-import-issue, .itinerary-import-source { grid-column: 2 / -1; }
+.itinerary-import-source { display: flex; gap: .75rem; font-size: .875rem; }
 .itinerary-import-notes textarea { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: .4rem .6rem; font: inherit; }
 .itinerary-import-issue { color: var(--action); font-size: .875rem; }
 @media (max-width: 44rem) {
   .itinerary-import-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .itinerary-import-check, .itinerary-import-title, .itinerary-import-notes, .itinerary-import-issue { grid-column: 1 / -1; }
+  .itinerary-import-check, .itinerary-import-title, .itinerary-import-notes, .itinerary-import-issue, .itinerary-import-source { grid-column: 1 / -1; }
 }

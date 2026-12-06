@@ -1,7 +1,8 @@
 import {
   maxImportRows, parseDelimited, parseItineraryJson, parseItineraryTable, parseItineraryText,
 } from "./itinerary-import.ts";
-import type { ImportedActivity, ImportRange } from "./itinerary-import.ts";
+import type { ImportRange, ItineraryFileResult } from "./itinerary-import.ts";
+import { parseItineraryWorkbook } from "./itinerary-workbook.ts";
 
 const maxFileBytes = 10 * 1024 * 1024;
 
@@ -71,34 +72,34 @@ async function readWord(file: File, range: ImportRange) {
 async function readSheet(file: File, range: ImportRange) {
   const { default: readWorkbook } = await import("read-excel-file/browser");
   const sheets = await readWorkbook(file);
-  return sheets.flatMap(sheet => parseItineraryTable(sheet.data.map(row => row.map(cell => {
+  return parseItineraryWorkbook(sheets.map(sheet => ({ name: sheet.sheet, rows: sheet.data.map(row => row.map(cell => {
     if (cell instanceof Date) {
       const iso = cell.toISOString();
       return Number(iso.slice(0, 4)) < 1901 ? iso.slice(11, 16) : iso.slice(0, 10);
     }
     return String(cell ?? "");
-  })), range));
+  })) })), range);
 }
 
-export async function readItineraryFile(file: File, range: ImportRange): Promise<ImportedActivity[]> {
+export async function readItineraryFile(file: File, range: ImportRange): Promise<ItineraryFileResult> {
   if (!file.size) throw new Error("这个文件是空的。");
   if (file.size > maxFileBytes) throw new Error("文件超过 10 MB，请拆分后再试。");
   const extension = file.name.split(".").pop()?.toLowerCase();
-  let items;
-  if (extension === "pdf") items = await readPdf(file, range);
-  else if (extension === "docx") items = await readWord(file, range);
-  else if (extension === "xlsx") items = await readSheet(file, range);
+  let result: ItineraryFileResult;
+  if (extension === "pdf") result = { rows: await readPdf(file, range) };
+  else if (extension === "docx") result = { rows: await readWord(file, range) };
+  else if (extension === "xlsx") result = await readSheet(file, range);
   else if (["csv", "tsv", "txt", "md", "json"].includes(extension ?? "")) {
     const content = (await file.text()).replace(/^\uFEFF/, "");
-    if (extension === "json") items = parseItineraryJson(JSON.parse(content), range);
+    if (extension === "json") result = { rows: parseItineraryJson(JSON.parse(content), range) };
     else if (extension === "csv" || extension === "tsv") {
       const delimiter = extension === "tsv" ? "\t" : content.split(/\r?\n/, 1)[0].includes(";") ? ";" : ",";
-      items = parseItineraryTable(parseDelimited(content, delimiter), range);
-    } else items = parseItineraryText(content, range);
+      result = { rows: parseItineraryTable(parseDelimited(content, delimiter), range) };
+    } else result = { rows: parseItineraryText(content, range) };
   } else {
     throw new Error("请选择 PDF、Word（.docx）、Excel（.xlsx）、CSV、TSV、TXT、Markdown 或 JSON 文件。");
   }
-  if (!items.length) throw new Error("未识别到行程。表格请包含行程名称，文档可按日期和时间分行。");
-  if (items.length > maxImportRows) throw new Error(`一次最多导入 ${maxImportRows} 条，请拆分文件。`);
-  return items;
+  if (!result.rows.length) throw new Error("未识别到行程。表格请包含行程名称，文档可按日期和时间分行。");
+  if (result.rows.length > maxImportRows) throw new Error(`一次最多导入 ${maxImportRows} 条，请拆分文件。`);
+  return result;
 }

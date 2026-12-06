@@ -1,14 +1,21 @@
 export const importSlots = ["上午", "下午", "晚上", "交通", "住宿"] as const;
 export type ImportSlot = typeof importSlots[number];
 export type ImportRange = { start: string; length: number };
+export type ImportGroup = "schedule" | "ticket" | "stay";
+export type ImportStatus = "free" | "pending" | "booked";
 export type ImportedActivity = {
   date: string;
   time: string;
   slot: ImportSlot;
   title: string;
   desc: string;
+  group?: ImportGroup;
+  status?: ImportStatus;
+  url?: string;
 };
 
+export type ImportYearConflict = { from: number; to: number };
+export type ItineraryFileResult = { rows: ImportedActivity[]; yearConflict?: ImportYearConflict };
 export const maxImportRows = 150;
 const dayMs = 86_400_000;
 const isoDate = (value: number) => new Date(value).toISOString().slice(0, 10);
@@ -29,7 +36,11 @@ export function dayOf(range: ImportRange, date: string) {
   return Number.isInteger(day) && day >= 0 && day < range.length && isoDate(value) === date ? day : -1;
 }
 
-function normalizeDate(value: string, range: ImportRange) {
+export function moveDateToYear(date: string, year: number) {
+  return validDate(year, Number(date.slice(5, 7)), Number(date.slice(8, 10)));
+}
+
+export function normalizeDate(value: string, range: ImportRange) {
   const day = /^(?:day\s*(\d+)|第\s*(\d+)\s*天)$/i.exec(value);
   if (day) {
     const index = Number(day[1] || day[2]) - 1;
@@ -51,7 +62,7 @@ function normalizeDate(value: string, range: ImportRange) {
 
 const clock = /^(上午|下午|晚上|中午|早上|晚间)?\s*(\d{1,2})\s*[:：点时]\s*(\d{1,2})?\s*(?:分)?\s*(a\.?m\.?|p\.?m\.?)?/i;
 
-function normalizeTime(input: string) {
+export function normalizeTime(input: string) {
   const text = input.trim();
   if (/^0?\.\d+$/.test(text)) {
     const minutes = Math.round(Number(text) * 1440) % 1440;
@@ -87,7 +98,26 @@ const aliases = {
   title: /^(行程|行程名称|活动|活动名称|名称|标题|安排|事项|项目|景点|event|activity|title|name|plan|itinerary)$/,
   place: /^(地点|地址|出发地|目的地|location|place|address|destination)$/,
   desc: /^(备注|说明|描述|地点备注|详情|memo|note|notes|description|details)$/,
+  status: /^(预约状态|预订状态|status)$/,
+  url: /^(链接|网址|url|link)$/,
 };
+
+export function bookingStatus(value: string): ImportStatus | undefined {
+  if (/无需|免预约|^free$/i.test(value)) return "free";
+  if (/尚未|未预订|未预约|待预订|待预约|^pending$/i.test(value)) return "pending";
+  if (/已预订|已预约|^booked$/i.test(value)) return "booked";
+  return undefined;
+}
+
+export function bookingUrl(value: string) {
+  const text = value.match(/https?:\/\/[^\s<>"；，、）】]+/i)?.[0];
+  if (!text) return undefined;
+  try {
+    return new URL(text).href;
+  } catch {
+    return undefined;
+  }
+}
 
 function activity(title: string, date: string, time: string, slot = "", desc = ""): ImportedActivity {
   return {
@@ -111,8 +141,12 @@ export function parseItineraryTable(rows: string[][], range: ImportRange): Impor
     const value = (key: keyof typeof aliases) => row[indices[key]]?.trim() ?? "";
     if (value("date")) date = normalizeDate(value("date"), range);
     if (!value("title") || aliases.title.test(value("title").toLowerCase())) return [];
-    return [activity(value("title"), date, normalizeTime(value("time")), value("slot"),
-      [...new Set([value("place"), value("desc")].filter(Boolean))].join(" · "))];
+    return [{
+      ...activity(value("title"), date, normalizeTime(value("time")), value("slot"),
+        [...new Set([value("place"), value("desc")].filter(Boolean))].join(" · ")),
+      status: bookingStatus(value("status")),
+      url: bookingUrl(value("url")),
+    }];
   });
 }
 
@@ -219,7 +253,9 @@ export function itineraryCsv(rows: ImportedActivity[]) {
     const safe = /^[\s\u0000-\u001f]*[=+\-@]/.test(value) ? "'" + value : value;
     return '"' + safe.replaceAll('"', '""') + '"';
   }
-  return "\uFEFF" + [["日期", "时间", "时段", "行程名称", "备注"],
-    ...rows.map(row => [row.date, row.time, row.slot, row.title, row.desc])]
+  const statusNames = { free: "无需预约", pending: "待预约", booked: "已预约" };
+  return "\uFEFF" + [["日期", "时间", "时段", "行程名称", "备注", "预约状态", "链接"],
+    ...rows.map(row => [row.date, row.time, row.slot, row.title, row.desc,
+      row.status ? statusNames[row.status] : "", row.url ?? ""])]
     .map(row => row.map(cell).join(",")).join("\r\n");
 }

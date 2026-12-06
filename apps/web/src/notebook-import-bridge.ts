@@ -23,7 +23,7 @@ if (config.trip.role === 'owner' || config.trip.role === 'editor') {
       }
       const item = {
         day: dayIndex, time: row.time, slot: row.slot, title: row.title.trim(), desc: row.desc.trim(),
-        status: 'free', deadline: '', url: ''
+        status: row.status || 'free', deadline: '', url: validurl(row.url) ? row.url : ''
       };
       const signature = identity(item);
       if (seen.has(signature)) continue;
