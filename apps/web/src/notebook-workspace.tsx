@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { Trip } from "@travelmaster/contracts";
 import type { DecisionList } from "../../../packages/contracts/src/decisions.ts";
 import { DecisionDialog } from "./decision-dialog.tsx";
@@ -14,13 +15,23 @@ import "./notebook-workspace.css";
 
 const liveDecisions = createDecisionClient();
 
-export function TripWorkspace({ client, canCreate, useLiveDecisions = false }: {
-  client: TripClient; canCreate: boolean; useLiveDecisions?: boolean;
+function MembersDialog({ children, onClose }: { children: ReactNode; onClose(): void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  return <dialog ref={dialog} className="itinerary-import decision-dialog" aria-labelledby="members-title" onClose={onClose}>
+    <header className="itinerary-import-header"><h2 id="members-title">管理同行成员</h2><button type="button" onClick={onClose}>关闭</button></header>
+    <div className="itinerary-import-content">{children}</div>
+  </dialog>;
+}
+
+export function TripWorkspace({ client, canCreate, useLiveDecisions = false, renderMembers }: {
+  client: TripClient; canCreate: boolean; useLiveDecisions?: boolean; renderMembers?(tripId: string): ReactNode;
 }) {
   const [trips, setTrips] = useState<Trip[]>();
   const [loadError, setLoadError] = useState("");
   const [selected, setSelected] = useState("");
   const [creating, setCreating] = useState(false);
+  const [showMembers, setShowMembers] = useState(false);
   const [importRange, setImportRange] = useState<ImportRange>();
   const [decisionEntry, setDecisionEntry] = useState<DecisionEntry>();
   const [decisionList, setDecisionList] = useState<{ tripId: string; list: DecisionList }>();
@@ -32,6 +43,7 @@ export function TripWorkspace({ client, canCreate, useLiveDecisions = false }: {
   const decisionClient = useLiveDecisions ? liveDecisions : client.decisions;
   const hasDecisions = !!decisionClient;
   const shared = decisionList?.tripId === tripId ? decisionList?.list : undefined;
+  const canManageMembers = !!renderMembers && (shared?.role ?? trip?.role) === "owner";
 
   const loadDecisions = useCallback(async (signal?: AbortSignal) => {
     if (!tripId || !decisionClient) return;
@@ -90,8 +102,10 @@ export function TripWorkspace({ client, canCreate, useLiveDecisions = false }: {
       if (event.data?.type === "travelmaster-select" && trips?.some(t => t.id === event.data.id)) {
         setImportRange(undefined);
         setDecisionEntry(undefined);
+        setShowMembers(false);
         setSelected(event.data.id);
       }
+      if (event.data?.type === "travelmaster-members" && canManageMembers && trip?.id === event.data.id) setShowMembers(true);
       if (event.data?.type === "travelmaster-decision" && hasDecisions && trip && trip.id === event.data.id) {
         const entry = event.data.entry;
         if (typeof entry?.id === "string" || entry?.draft?.candidate) setDecisionEntry(entry);
@@ -106,14 +120,15 @@ export function TripWorkspace({ client, canCreate, useLiveDecisions = false }: {
     }
     window.addEventListener("message", message);
     return () => window.removeEventListener("message", message);
-  }, [trip, trips, canCreate, hasDecisions]);
-  const document = useMemo(() => trip && notebookDocument(trip, trips ?? [], hasDecisions), [trip, trips, hasDecisions]);
+  }, [trip, trips, canCreate, hasDecisions, canManageMembers]);
+  const document = useMemo(() => trip && notebookDocument(trip, trips ?? [], hasDecisions, canManageMembers), [trip, trips, hasDecisions, canManageMembers]);
   const error = decisionError?.tripId === tripId ? decisionError?.message : undefined;
   return <>
     {loadError && <p role="alert">{loadError}</p>}
     {!trips && !loadError && <p role="status">正在加载旅行…</p>}
     {error && <p role="status">共同决定同步失败。{error} <button onClick={() => void loadDecisions()}>重试</button></p>}
     {document && <iframe ref={frame} className="notebook-frame" title="旅行手记" srcDoc={document} onLoad={syncFrame} />}
+    {trip && renderMembers && canManageMembers && showMembers && <MembersDialog onClose={() => setShowMembers(false)}>{renderMembers(trip.id)}</MembersDialog>}
     {trip && decisionEntry && decisionClient && <DecisionDialog trip={shared ? { ...trip, role: shared.role } : trip}
       entry={decisionEntry} client={decisionClient} onChange={() => void loadDecisions()} onClose={() => setDecisionEntry(undefined)} />}
     {trip && importRange && <ItineraryImportDialog tripName={trip.name} range={importRange}

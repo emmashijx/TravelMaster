@@ -56,7 +56,29 @@ const readerImport = `import(${JSON.stringify(readerSource)})`;
 if (js.code.split(readerImport).length !== 2) throw Error('Missing lazy document reader import');
 const notebookCode = js.code.replace(readerImport, `import(${JSON.stringify('./' + basename(reader.fileName))})`);
 const adapter=`\nconst releaseNotebook=(function(ReleaseReact,ReleaseReactDOM,ReleaseReactJSX){const require=name=>{if(name==='react')return ReleaseReact;throw Error('Unexpected import '+name)};${notebookCode};return TravelMasterNotebook;})(U,c(),W);\n`;
-const patched=script.slice(0,mount)+adapter+script.slice(mount).replace(original,'(0,W.jsx)(releaseNotebook.TripWorkspace,{client:e,canCreate:true,useLiveDecisions:true},t.id)');
+if (!script.includes('function _u({detail:e,save:t,remove:n})')) throw Error('Missing production member panel');
+const memberAdapter = `
+function ReleaseMembers({client, tripId}) {
+  const [detail, setDetail] = U.useState();
+  const [error, setError] = U.useState('');
+  U.useEffect(() => {
+    const controller = new AbortController();
+    client.detail(tripId, controller.signal).then(setDetail, failure => {
+      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : '无法加载同行成员。');
+    });
+    return () => controller.abort();
+  }, [client, tripId]);
+  if (error) return W.jsx('p', {role:'alert', children:error});
+  if (!detail) return W.jsx('p', {role:'status', children:'正在加载同行成员…'});
+  if (detail.trip.role !== 'owner') return W.jsx('p', {role:'alert', children:'只有组织者可以管理同行成员。'});
+  const refresh = async () => setDetail(await client.detail(tripId));
+  return W.jsx(_u, {detail,
+    save: async (email,role) => {await client.saveMember(tripId,{email,role}); await refresh();},
+    remove: async userId => {await client.removeMember(tripId,userId); await refresh();},
+  });
+}
+`;
+const patched=script.slice(0,mount)+adapter+memberAdapter+script.slice(mount).replace(original,'(0,W.jsx)(releaseNotebook.TripWorkspace,{client:e,canCreate:true,useLiveDecisions:true,renderMembers:tripId=>W.jsx(ReleaseMembers,{client:e,tripId})},t.id)');
 const name=`notebook-${digest(patched).slice(0,12)}.js`,style=`notebook-${digest(css.source).slice(0,12)}.css`;
 await mkdir(join(output,'assets'),{recursive:true});
 await Promise.all(readerBundle.output.map(async item => {

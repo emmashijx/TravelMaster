@@ -27,6 +27,11 @@ if (config.hasDecisions) {
   document.querySelector('#schedule .sectionhead').append(
     decisionButton('新增待决定', () => draftDecision())
   );
+  if (config.canManageMembers) {
+    document.querySelector('main header .utility').prepend(decisionButton('同行成员', () =>
+      parent.postMessage({type: 'travelmaster-members', id: config.trip.id}, config.parentOrigin)
+    ));
+  }
 
   function decisionCard(decision) {
     const article = document.createElement('article');
