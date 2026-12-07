@@ -2,10 +2,13 @@ import type { ApiError, CreateTripInput, Trip } from "@travelmaster/contracts";
 import { tripPath } from "@travelmaster/contracts";
 import type { DemoAccount } from "@travelmaster/contracts/demo";
 import { createDemoTripStore, demoUserHeader } from "@travelmaster/contracts/demo";
+import { createDecisionClient } from "./decision-client.ts";
+import type { DecisionClient } from "./decision-client.ts";
 
 export interface TripClient {
   list(signal?: AbortSignal): Promise<Trip[]>;
   create(input: CreateTripInput): Promise<Trip>;
+  decisions?: DecisionClient;
 }
 
 export function createHttpTripClient(demoAccount?: DemoAccount): TripClient {
@@ -23,6 +26,7 @@ export function createHttpTripClient(demoAccount?: DemoAccount): TripClient {
   }
 
   return {
+    decisions: createDecisionClient(import.meta.env.DEV ? demoAccount : undefined),
     list: signal => request<Trip[]>({ signal }),
     create: input => request<Trip>({
       method: "POST",

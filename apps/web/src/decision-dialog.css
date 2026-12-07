@@ -1,0 +1,22 @@
+.decision-dialog { width: min(46rem, calc(100vw - 2rem)); }
+.decision-content h3 { margin-top: 1.25rem; }
+.decision-content form { margin: .85rem 0; }
+.decision-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+.decision-fields label { min-width: 0; }
+.decision-wide { grid-column: 1 / -1; }
+.decision-content textarea { width: 100%; padding: .5rem .65rem; font: inherit; border: 1px solid var(--line); border-radius: 6px; }
+.decision-candidates, .decision-discussion { padding: 0; list-style: none; display: grid; gap: .6rem; }
+.decision-candidates > li, .decision-choice { border: 1px solid var(--line); border-radius: 8px; padding: .85rem; }
+.decision-choice { background: var(--cream); }
+.decision-choice button { margin-top: .4rem; }
+.decision-candidate-heading, .decision-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.decision-candidate-heading { justify-content: space-between; }
+.decision-candidate-heading h4 { margin: 0; overflow-wrap: anywhere; }
+.decision-content li p, .decision-choice p { white-space: pre-wrap; overflow-wrap: anywhere; margin: .4rem 0; }
+.decision-discussion > li { border-top: 1px solid var(--line); padding-top: .5rem; }
+.decision-thread, .decision-history { border-top: 1px solid var(--line); margin-top: 1.25rem; }
+.decision-history { padding-top: .75rem; }
+.decision-history summary { cursor: pointer; }
+@media (max-width: 33rem) {
+  .decision-fields { grid-template-columns: minmax(0, 1fr); }
+}

@@ -2,6 +2,8 @@ import Fastify from "fastify";
 import { apiErrorSchema, createTripSchema, tripListSchema, tripPath, tripSchema } from "@travelmaster/contracts";
 import { createDemoTripStore, demoUserHeader } from "@travelmaster/contracts/demo";
 import type { CreateTripInput } from "@travelmaster/contracts";
+import { DecisionError, registerDecisionRoutes, summarizeDecision } from "./decisions.ts";
+import type { Decision } from "../../../packages/contracts/src/decisions.ts";
 
 export function buildDemoApi() {
   if (process.env.NODE_ENV === "production") throw new Error("模拟 API 仅供本地开发使用。");
@@ -28,6 +30,33 @@ export function buildDemoApi() {
   }, (request, reply) => {
     const result = store.create(request.headers[demoUserHeader], request.validationError ? undefined : request.body);
     return reply.code(result.status).send(result.body);
+  });
+
+  const decisions = new Map<string, Decision[]>();
+  registerDecisionRoutes(app, {
+    allowDemoIds: true,
+    async access(request) {
+      const id = request.headers[demoUserHeader];
+      if (typeof id !== "string" || store.list(id).status !== 200) throw new DecisionError(401, "请先登录。");
+      return { id, name: id };
+    },
+    store: {
+      async withTrip(tripId, actorId, _writing, use) {
+        const trips = store.list(actorId);
+        const trip = trips.status === 200 && trips.body.find(item => item.id === tripId);
+        if (!trip) throw new DecisionError(404, "找不到这趟旅行。");
+        const items = decisions.get(tripId) ?? [];
+        return use({
+          ...trip,
+          async list() { return items.map(summarizeDecision); },
+          async get(id) { return structuredClone(items.find(item => item.id === id)); },
+          async findSource(id) { return structuredClone(items.find(item => item.sourceId === id)); },
+          async count() { return items.length; },
+          async insert(decision) { decisions.set(tripId, [...items, decision]); },
+          async update(decision) { decisions.set(tripId, items.map(item => item.id === decision.id ? decision : item)); },
+        });
+      },
+    },
   });
 
   app.setErrorHandler((error, _request, reply) => {

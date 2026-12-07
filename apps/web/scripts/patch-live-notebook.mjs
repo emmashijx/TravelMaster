@@ -56,7 +56,7 @@ const readerImport = `import(${JSON.stringify(readerSource)})`;
 if (js.code.split(readerImport).length !== 2) throw Error('Missing lazy document reader import');
 const notebookCode = js.code.replace(readerImport, `import(${JSON.stringify('./' + basename(reader.fileName))})`);
 const adapter=`\nconst releaseNotebook=(function(ReleaseReact,ReleaseReactDOM,ReleaseReactJSX){const require=name=>{if(name==='react')return ReleaseReact;throw Error('Unexpected import '+name)};${notebookCode};return TravelMasterNotebook;})(U,c(),W);\n`;
-const patched=script.slice(0,mount)+adapter+script.slice(mount).replace(original,'(0,W.jsx)(releaseNotebook.TripWorkspace,{client:e,canCreate:true},t.id)');
+const patched=script.slice(0,mount)+adapter+script.slice(mount).replace(original,'(0,W.jsx)(releaseNotebook.TripWorkspace,{client:e,canCreate:true,useLiveDecisions:true},t.id)');
 const name=`notebook-${digest(patched).slice(0,12)}.js`,style=`notebook-${digest(css.source).slice(0,12)}.css`;
 await mkdir(join(output,'assets'),{recursive:true});
 await Promise.all(readerBundle.output.map(async item => {
