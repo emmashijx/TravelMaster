@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import Fastify from "fastify";
+import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import { registerPostgresNotebook } from "../src/workspace-postgres.ts";
 import { buildDemoApi } from "../src/app.ts";
 import { createReceiptRecognizer, recognizePlainText } from "../src/receipt-recognition.ts";
 import { blankNotebook, emptyReceiptFields } from "../../../packages/contracts/src/trip-notebook.ts";
@@ -150,4 +153,32 @@ test("screenshot recognition sends image bytes and normalizes the structured res
   assert.equal(result.category, "餐饮");
   assert.equal(result.amount, "15.50");
   assert.equal(result.payment, "paid");
+});
+
+test("production notebook returns domain and bearer errors without swallowing parent session errors", async t => {
+  const app = Fastify();
+  t.after(() => app.close());
+  const database = {
+    transaction: (callback: (db: { execute(): Promise<{ rows: unknown[] }> }) => Promise<unknown>) =>
+      callback({ execute: async () => ({ rows: [] }) }),
+  } as unknown as NodePgDatabase;
+  class SessionError extends Error {}
+  app.setErrorHandler((error, _request, reply) => error instanceof SessionError
+    ? reply.code(401).send({ message: "需要会话" })
+    : reply.code(500).send({ message: "服务暂时不可用。" }));
+  registerPostgresNotebook(app, database, async request => {
+    if (!request.headers["x-test-user"]) throw new SessionError();
+    return { id: "owner", name: "组织者" };
+  });
+
+  const missingGmail = await app.inject({ url: gmail + "/trips" });
+  assert.equal(missingGmail.statusCode, 401);
+  assert.match(missingGmail.json().message, /Gmail/);
+  const url = "/api/v1/trips/00000000-0000-4000-8000-000000000001/workspace";
+  const missingSession = await app.inject({ url });
+  assert.equal(missingSession.statusCode, 401);
+  assert.equal(missingSession.json().message, "需要会话");
+  const missingTrip = await app.inject({ url, headers: { "x-test-user": "owner" } });
+  assert.equal(missingTrip.statusCode, 404);
+  assert.equal(missingTrip.json().code, "NOT_FOUND");
 });

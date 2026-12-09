@@ -22,7 +22,9 @@ function MapCanvas({ marks, onChoose, onPin, mapLabel }: {
   useEffect(() => {
     if (!host.current) return;
     const instance = L.map(host.current, { scrollWheelZoom: false }).setView([25, 15], 2);
-    const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution, maxZoom: 19 });
+    const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution, maxZoom: 19, referrerPolicy: "strict-origin",
+    });
     let loadedTile = false;
     tiles.on("tileload", () => { loadedTile = true; setTileIssue(false); });
     tiles.on("tileerror", () => { if (!loadedTile) setTileIssue(true); });

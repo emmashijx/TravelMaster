@@ -246,7 +246,22 @@ export function postgresGmailCredentials(db: NodePgDatabase): GmailCredentialSto
 export function registerPostgresNotebook(app: FastifyInstance, db: NodePgDatabase, access: WorkspaceAccess) {
   app.addHook("onReady", () => migrateNotebook(db));
   const options = { access, store: postgresWorkspaceStore(db) };
-  registerWorkspaceRoutes(app, options);
-  registerReceiptRoutes(app, options);
-  registerGmailReceiptRoutes(app, options, postgresGmailCredentials(db));
+  const errorCodes = {
+    400: "INVALID_INPUT", 401: "UNAUTHENTICATED", 403: "FORBIDDEN", 404: "NOT_FOUND", 409: "CONFLICT",
+  } as const;
+
+  app.register(async notebook => {
+    notebook.setErrorHandler((error, _request, reply) => {
+      if (error instanceof DecisionError) {
+        return reply.code(error.statusCode).send({ code: errorCodes[error.statusCode], message: error.message });
+      }
+      if (error instanceof Error && "statusCode" in error && error.statusCode === 413) {
+        return reply.code(413).send({ code: "PAYLOAD_TOO_LARGE", message: "一次导入的文件合计最多 8 MB。" });
+      }
+      throw error;
+    });
+    registerWorkspaceRoutes(notebook, options);
+    registerReceiptRoutes(notebook, options);
+    registerGmailReceiptRoutes(notebook, options, postgresGmailCredentials(db));
+  });
 }
