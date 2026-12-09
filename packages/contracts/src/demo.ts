@@ -35,6 +35,13 @@ export function createDemoTripStore() {
   ];
 
   return {
+    members(tripId: string) {
+      const trip = trips.find(entry => entry.trip.id === tripId);
+      return trip ? demoAccounts.flatMap(account => {
+        const role = isDemoUser(account.id) && trip.members[account.id];
+        return role ? [{ id: account.id, name: account.label, role }] : [];
+      }) : [];
+    },
     list(account: unknown): { status: 200; body: Trip[] } | { status: 401; body: ApiError } {
       if (!isDemoUser(account)) return { status: 401, body: unauthenticated };
       const visibleTrips = trips.flatMap(({ trip, members }) => {

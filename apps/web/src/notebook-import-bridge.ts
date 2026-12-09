@@ -3,6 +3,7 @@ if (config.trip.role === 'owner' || config.trip.role === 'editor') {
   const importButton = document.createElement('button');
   importButton.type = 'button';
   importButton.className = 'secondary';
+  importButton.dataset.editorAction = 'true';
   importButton.textContent = '从文件导入';
   document.querySelector('#schedule .sectionhead').append(importButton);
   importButton.onclick = () => parent.postMessage({
@@ -12,7 +13,7 @@ if (config.trip.role === 'owner' || config.trip.role === 'editor') {
   }, config.parentOrigin);
 
   window.travelmasterImport = rows => {
-    const saved = JSON.parse(localStorage.getItem(key) || 'null') || data;
+    const saved = config.hasWorkspace ? data : JSON.parse(localStorage.getItem(key) || 'null') || data;
     const identity = item => JSON.stringify([item.day, item.time || '', item.slot, item.title.trim(), (item.desc || '').trim()]);
     const seen = new Set(saved.events.map(identity));
     const additions = [];
@@ -33,11 +34,12 @@ if (config.trip.role === 'owner' || config.trip.role === 'editor') {
     if (additions.length) {
       const next = { ...saved, events: [...saved.events, ...additions] };
       try {
-        localStorage.setItem(key, JSON.stringify(next));
+        if (!config.hasWorkspace) localStorage.setItem(key, JSON.stringify(next));
       } catch {
         throw new Error('浏览器存储不可用，行程没有写入。请先导出识别结果。');
       }
       data = next;
+      if (config.hasWorkspace) save();
       day = Math.min(...additions.map(item => item.day));
       render();
     }

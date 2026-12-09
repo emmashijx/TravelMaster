@@ -1,0 +1,11 @@
+.workspace-agenda{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0 18px}
+.workspace-agenda section{background:var(--surface);padding:12px 14px;border:1px solid var(--line);border-radius:12px;min-width:0}
+.workspace-agenda h3{margin:0 0 6px;font-size:1rem;display:flex;justify-content:space-between;gap:8px}
+.workspace-agenda time,.workspace-agenda p{color:var(--muted);font-size:.86rem;margin:0}
+.workspace-agenda ul{margin:0;padding:0;list-style:none}
+.workspace-agenda li button{display:block;text-align:left;width:100%;border:0;background:transparent;color:var(--action);padding:5px 0;overflow-wrap:anywhere}
+[data-shared-notebook="loading"] main section{visibility:hidden}
+:is([data-shared-notebook="viewer"],[data-shared-notebook="loading"]) :is([data-add],[data-edit],[data-delete],[data-expense-edit],[data-expense-delete],[data-editor-action],#expenseadd,#dayexpense,#addexpense,#tripedit,#daynote){display:none!important}
+@media(max-width:560px){.workspace-agenda{gap:8px}.workspace-agenda section{padding:10px}.workspace-agenda h3{font-size:.9rem}.workspace-agenda li button{font-size:.84rem}}
+
+@media(max-width:560px){[data-shared-ready] .nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}[data-shared-ready] .nav button{white-space:nowrap;text-align:center;padding-inline:4px;font-size:.85rem}}

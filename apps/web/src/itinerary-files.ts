@@ -6,7 +6,7 @@ import { parseItineraryWorkbook } from "./itinerary-workbook.ts";
 
 const maxFileBytes = 10 * 1024 * 1024;
 
-async function readPdf(file: File, range: ImportRange) {
+export async function readPdfLines(file: File, maxPages = 100) {
   const [{ getDocument, GlobalWorkerOptions }, { default: workerUrl }] = await Promise.all([
     import("pdfjs-dist"),
     import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
@@ -16,7 +16,7 @@ async function readPdf(file: File, range: ImportRange) {
   const pages: string[] = [];
   try {
     const pdf = await task.promise;
-    if (pdf.numPages > 100) throw new Error("PDF 最多支持 100 页，请分成小文件。");
+    if (pdf.numPages > maxPages) throw new Error("PDF 最多支持 " + maxPages + " 页，请分成小文件。");
     for (let number = 1; number <= pdf.numPages; number++) {
       const page = await pdf.getPage(number);
       const { items } = await page.getTextContent();
@@ -44,6 +44,11 @@ async function readPdf(file: File, range: ImportRange) {
   } finally {
     await task.destroy();
   }
+  return pages;
+}
+
+async function readPdf(file: File, range: ImportRange) {
+  const pages = await readPdfLines(file);
   if (!pages.some(line => line.trim())) throw new Error("这份 PDF 没有可读取的文字，请先转成文字版 PDF。");
   const table = parseItineraryTable(pages.map(line => line.split("\t")), range);
   return table.length ? table : parseItineraryText(pages.join("\n").replaceAll("\t", " "), range);

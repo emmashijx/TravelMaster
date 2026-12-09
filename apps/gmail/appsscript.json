@@ -1,0 +1,28 @@
+{
+  "timeZone": "Etc/UTC",
+  "runtimeVersion": "V8",
+  "exceptionLogging": "STACKDRIVER",
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/gmail.addons.execute",
+    "https://www.googleapis.com/auth/gmail.addons.current.message.action",
+    "https://www.googleapis.com/auth/script.external_request"
+  ],
+  "urlFetchWhitelist": [
+    "https://emma.ey-cn.com/travelmaster/api/v1/gmail/"
+  ],
+  "addOns": {
+    "common": {
+      "name": "Travel Master",
+      "logoUrl": "https://emma.ey-cn.com/travelmaster/gmail-icon.png",
+      "homepageTrigger": {
+        "runFunction": "travelMasterHome",
+        "enabled": true
+      }
+    },
+    "gmail": {
+      "contextualTriggers": [
+        { "unconditional": {}, "onTriggerFunction": "travelMasterMessage" }
+      ]
+    }
+  }
+}

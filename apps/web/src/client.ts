@@ -5,10 +5,14 @@ import { createDemoTripStore, demoUserHeader } from "@travelmaster/contracts/dem
 import { createDecisionClient } from "./decision-client.ts";
 import type { DecisionClient } from "./decision-client.ts";
 
+import { createWorkspaceClient } from "./workspace-client.ts";
+import type { WorkspaceClient } from "./workspace-client.ts";
+
 export interface TripClient {
   list(signal?: AbortSignal): Promise<Trip[]>;
   create(input: CreateTripInput): Promise<Trip>;
   decisions?: DecisionClient;
+  workspace?: WorkspaceClient;
 }
 
 export function createHttpTripClient(demoAccount?: DemoAccount): TripClient {
@@ -27,6 +31,7 @@ export function createHttpTripClient(demoAccount?: DemoAccount): TripClient {
 
   return {
     decisions: createDecisionClient(import.meta.env.DEV ? demoAccount : undefined),
+    workspace: createWorkspaceClient(import.meta.env.DEV ? demoAccount : undefined),
     list: signal => request<Trip[]>({ signal }),
     create: input => request<Trip>({
       method: "POST",

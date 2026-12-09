@@ -1,11 +1,16 @@
 import Fastify from "fastify";
+import type { FastifyRequest } from "fastify";
 import { apiErrorSchema, createTripSchema, tripListSchema, tripPath, tripSchema } from "@travelmaster/contracts";
 import { createDemoTripStore, demoUserHeader } from "@travelmaster/contracts/demo";
 import type { CreateTripInput } from "@travelmaster/contracts";
 import { DecisionError, registerDecisionRoutes, summarizeDecision } from "./decisions.ts";
+import { memoryWorkspaceStore, registerWorkspaceRoutes } from "./workspace.ts";
+import { registerReceiptRoutes } from "./receipts.ts";
+import type { RecognizeReceipt } from "./receipt-recognition.ts";
+import { memoryGmailCredentials, registerGmailReceiptRoutes } from "./gmail-receipts.ts";
 import type { Decision } from "../../../packages/contracts/src/decisions.ts";
 
-export function buildDemoApi() {
+export function buildDemoApi(recognize?: RecognizeReceipt) {
   if (process.env.NODE_ENV === "production") throw new Error("模拟 API 仅供本地开发使用。");
 
   const app = Fastify({
@@ -33,13 +38,22 @@ export function buildDemoApi() {
   });
 
   const decisions = new Map<string, Decision[]>();
+  async function access(request: FastifyRequest) {
+    const id = request.headers[demoUserHeader];
+    if (typeof id !== "string" || store.list(id).status !== 200) throw new DecisionError(401, "请先登录。");
+    return { id, name: id };
+  }
+  const workspace = { ...memoryWorkspaceStore(store.members), access, allowDemoIds: true };
+  registerWorkspaceRoutes(app, workspace);
+  registerReceiptRoutes(app, workspace, recognize);
+  registerGmailReceiptRoutes(app, workspace, memoryGmailCredentials(id => {
+    const result = store.list(id);
+    return result.status === 200 ? result.body.filter(trip => trip.role !== "viewer") : [];
+  }), recognize);
+
   registerDecisionRoutes(app, {
     allowDemoIds: true,
-    async access(request) {
-      const id = request.headers[demoUserHeader];
-      if (typeof id !== "string" || store.list(id).status !== 200) throw new DecisionError(401, "请先登录。");
-      return { id, name: id };
-    },
+    access,
     store: {
       async withTrip(tripId, actorId, _writing, use) {
         const trips = store.list(actorId);

@@ -1,0 +1,60 @@
+import { workspacePath } from "../../../packages/contracts/src/trip-notebook.ts";
+import type {
+  Notebook, Receipt, ReceiptDraft, ReceiptFields, Workspace,
+} from "../../../packages/contracts/src/trip-notebook.ts";
+
+export type ReceiptConfirmation = {
+  fields: ReceiptFields; activityId: string | null; recordExpense: boolean; expenseId?: string | null; expenseDate?: string;
+};
+type ReceiptUpload = { text?: string; files: { name: string; mime: string; data: string }[] };
+
+export class WorkspaceRequestError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) { super(message); this.status = status; }
+}
+
+export function createWorkspaceClient(account?: string) {
+  const path = (tripId: string, suffix = "") => "." + workspacePath.replace(":tripId", encodeURIComponent(tripId)) + suffix;
+  async function request<Result>(url: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<Result> {
+    const headers = new Headers();
+    if (account) headers.set("x-travelmaster-demo-user", account);
+    if (body !== undefined) headers.set("Content-Type", "application/json");
+    const timeout = AbortSignal.timeout(35_000);
+    const response = await fetch(url, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store",
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result === null) throw new WorkspaceRequestError(response.status, result?.message ?? "暂时无法连接旅行工作区。");
+    return result as Result;
+  }
+  return {
+    get: (tripId: string, signal?: AbortSignal) => request<Workspace>(path(tripId), "GET", undefined, signal),
+    put: (tripId: string, version: number, notebook: Notebook) =>
+      request<{ version: number }>(path(tripId), "PUT", { version, notebook }),
+    drafts: (tripId: string) => request<ReceiptDraft[]>(path(tripId, "/receipts/drafts")),
+    upload: (tripId: string, data: ReceiptUpload) =>
+      request<ReceiptDraft>(path(tripId, "/receipts/drafts"), "POST", data),
+    confirm: (tripId: string, draftId: string, data: ReceiptConfirmation) =>
+      request<Receipt>(path(tripId, "/receipts/drafts/" + encodeURIComponent(draftId) + "/confirm"), "POST", data),
+    recordExpense: (tripId: string, receiptId: string, data: ReceiptConfirmation) =>
+      request(path(tripId, "/receipts/" + encodeURIComponent(receiptId) + "/expense"), "POST", data),
+    discard: (tripId: string, draftId: string) =>
+      request(path(tripId, "/receipts/drafts/" + encodeURIComponent(draftId)), "DELETE"),
+    async download(tripId: string, receiptId: string, index: number, filename: string) {
+      const response = await fetch(path(tripId, "/receipts/" + encodeURIComponent(receiptId) + "/files/" + index),
+        { headers: account ? { "x-travelmaster-demo-user": account } : undefined });
+      if (!response.ok) throw new WorkspaceRequestError(response.status, "凭证暂时无法打开。");
+      const url = URL.createObjectURL(await response.blob());
+      const anchor = document.createElement("a");
+      anchor.download = filename;
+      anchor.href = url;
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+    pairGmail: () => request<{ code: string }>("./api/v1/gmail/pairings", "POST", {}),
+    revokeGmail: () => request("./api/v1/gmail/pairings", "DELETE"),
+  };
+}
+
+export type WorkspaceClient = ReturnType<typeof createWorkspaceClient>;

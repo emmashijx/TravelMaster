@@ -11,3 +11,6 @@ main:has(.notebook-frame){max-width:none;margin:0;padding:0}main:has(.notebook-f
 .trip-picker-trigger:hover, .trip-picker-remove:hover { background:var(--blush); }
 .trip-picker-detail, .trip-picker-empty, .trip-picker-control input::placeholder { color:var(--muted); }
 .trip-picker-popup { box-shadow:0 .35rem 1rem #2d3a4720; }
+
+.workspace-sync{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;padding:8px 16px;margin:0;color:var(--midnight);background:var(--surface);border-bottom:1px solid var(--line)}
+.workspace-sync p{margin:0}
