@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef } from "react";
 import type { Notebook, Workspace } from "../../../packages/contracts/src/trip-notebook.ts";
+import { WorkspaceBookingForm } from "./workspace-booking-form.tsx";
 import { WorkspaceActivity } from "./workspace-activity.tsx";
 import { WorkspaceChecklist } from "./workspace-checklist.tsx";
 import type { WorkspaceClient } from "./workspace-client.ts";
@@ -8,10 +9,11 @@ import "./workspace-panels.css";
 
 const WorkspaceMap = lazy(() => import("./workspace-map.tsx").then(module => ({ default: module.WorkspaceMap })));
 export type WorkspacePanel = {
-  kind: "checklist" | "map" | "activity" | "receipts";
+  kind: "checklist" | "map" | "activity" | "receipts" | "booking";
   id?: string;
   linkedActivity?: string;
   daily?: boolean;
+  gmail?: boolean;
 };
 
 type Props = {
@@ -26,7 +28,7 @@ export function WorkspacePanelDialog({ panel, tripId, today, workspace, notebook
   const openActivity = (id: string) => open({ kind: "activity", id });
   const activity = panel.kind === "activity" && notebook.events.find(item => item.id === panel.id);
   const title = panel.kind === "map" ? "行程地图" : panel.kind === "checklist" ? "旅行清单" :
-    panel.kind === "receipts" ? (panel.daily ? "拍照记账" : "导入票据") : activity ? activity.title : "行程详情";
+    panel.kind === "booking" ? "添加预约" : panel.kind === "receipts" ? (panel.daily ? "拍照记账" : panel.gmail ? "从 Gmail 导入" : "导入票据") : activity ? activity.title : "行程详情";
 
   return <dialog ref={dialog} aria-labelledby="workspace-panel-title" className={"work-dialog" + (panel.kind === "map" ? " wide" : "")} onClose={close}>
     <header><h2 id="workspace-panel-title">{title}</h2><button type="button" className="secondary" onClick={close}>关闭</button></header>
@@ -38,9 +40,10 @@ export function WorkspacePanelDialog({ panel, tripId, today, workspace, notebook
         tripId={tripId} today={today} client={client} save={save} refresh={refresh}
         openChecklist={linkedActivity => open({ kind: "checklist", linkedActivity })}
         openReceipt={linkedActivity => open({ kind: "receipts", linkedActivity })} /> : <p>这项行程已经移除。</p>)}
+      {panel.kind === "booking" && workspace.actor.role !== "viewer" && <WorkspaceBookingForm notebook={notebook} save={save} done={openActivity} />}
       {panel.kind === "receipts" && workspace.actor.role !== "viewer" && <WorkspaceReceipts key={panel.linkedActivity ?? (panel.daily ? "daily" : "receipt")}
         workspace={workspace} notebook={notebook} client={client} tripId={tripId} today={today} initialActivity={panel.linkedActivity}
-        daily={panel.daily} initialize={initialize} refresh={refresh} done={id => id ? openActivity(id) : close()} />}
+        daily={panel.daily} gmail={panel.gmail} initialize={initialize} refresh={refresh} done={id => id ? openActivity(id) : close()} />}
     </main>
   </dialog>;
 }

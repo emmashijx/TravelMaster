@@ -9,3 +9,8 @@
 @media(max-width:560px){.workspace-agenda{gap:8px}.workspace-agenda section{padding:10px}.workspace-agenda h3{font-size:.9rem}.workspace-agenda li button{font-size:.84rem}}
 
 @media(max-width:560px){[data-shared-ready] .nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}[data-shared-ready] .nav button{white-space:nowrap;text-align:center;padding-inline:4px;font-size:.85rem}}
+
+.booking-actions:not([hidden]){display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+#bookinglist .empty .booking-actions{justify-content:center;margin-top:14px}
+#bookings .sectionhead{flex-wrap:wrap;gap:10px}
+@media(max-width:560px){.booking-actions:not([hidden]){justify-content:flex-start}#bookinglist .empty .booking-actions{display:grid;justify-items:stretch;justify-content:center}}

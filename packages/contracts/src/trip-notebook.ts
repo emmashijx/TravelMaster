@@ -114,6 +114,32 @@ export const emptyReceiptFields: ReceiptFields = {
   category: "", payment: "unknown",
 };
 
+export const bookingKinds = ["住宿", "交通", "门票"] as const;
+export type BookingKind = typeof bookingKinds[number];
+
+export function createBookingActivity(
+  notebook: Pick<Notebook, "start" | "length">,
+  fields: Pick<ReceiptFields, "title" | "date" | "endDate" | "time" | "order" | "amount" | "currency">,
+  kind: BookingKind,
+  id: string,
+): Activity {
+  if (!fields.title.trim()) throw new Error("请填写预约名称。");
+  if (!isLocalDate(fields.date)) throw new Error("请填写有效的预约日期。");
+  const day = (Date.parse(fields.date) - Date.parse(notebook.start)) / 86_400_000;
+  if (day < 0 || day >= notebook.length || day > 730) throw new Error("预约日期须在这趟旅行的日期范围内。");
+  if (fields.endDate && (!isLocalDate(fields.endDate) || fields.endDate < fields.date)) {
+    throw new Error("请核对结束日期，结束日期不能早于预约日期。");
+  }
+  const period = fields.time >= "18:00" ? "晚上" : fields.time >= "12:00" ? "下午" : "上午";
+  const slot = kind === "门票" ? period : kind;
+  return {
+    id, day, title: fields.title.trim(), slot, time: fields.time, desc: "", status: "booked", deadline: "", url: "",
+    ...(fields.endDate ? { endDate: fields.endDate } : {}),
+    ...(fields.order.trim() ? { order: fields.order.trim() } : {}),
+    ...(fields.amount && fields.currency ? { price: fields.amount, currency: fields.currency } : {}),
+  };
+}
+
 export const receiptFileTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const;
 export const maxReceiptBytes = 8 * 1024 * 1024;
 export const workspacePath = "/api/v1/trips/:tripId/workspace";
@@ -155,6 +181,9 @@ export const confirmReceiptSchema = Type.Object({
   fields: receiptFieldsSchema,
   activityId: nullId,
   recordExpense: Type.Boolean(),
+  newBooking: Type.Optional(Type.Union([Type.Literal("住宿"), Type.Literal("交通"), Type.Literal("门票")])),
   expenseId: Type.Optional(nullId),
   expenseDate: Type.Optional(Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" })),
 }, { additionalProperties: false });
+
+export type ReceiptConfirmation = Static<typeof confirmReceiptSchema>;

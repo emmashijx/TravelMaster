@@ -2,10 +2,10 @@ import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import {
-  confirmReceiptSchema, dateAfter, isLocalDate, maxReceiptBytes, receiptFileTypes, receiptUploadSchema, workspaceId, workspacePath,
+  blankNotebook, confirmReceiptSchema, createBookingActivity, dateAfter, isLocalDate, maxReceiptBytes, receiptFileTypes, receiptUploadSchema, workspaceId, workspacePath,
 } from "../../../packages/contracts/src/trip-notebook.ts";
 import type {
-  Activity, Expense, Notebook, ReceiptDraft, ReceiptFields, Workspace,
+  Activity, Expense, Notebook, ReceiptConfirmation, ReceiptDraft, ReceiptFields, Workspace,
 } from "../../../packages/contracts/src/trip-notebook.ts";
 import { DecisionError } from "./decisions.ts";
 import { createReceiptRecognizer } from "./receipt-recognition.ts";
@@ -19,9 +19,6 @@ export const receiptPath = workspacePath + "/receipts";
 export const uploadBodyLimit = 12 * 1024 * 1024;
 
 type Upload = { text?: string; files: ReceiptFile[] };
-export type ReceiptConfirmation = {
-  fields: ReceiptFields; activityId: string | null; recordExpense: boolean; expenseId?: string | null; expenseDate?: string;
-};
 
 const normalize = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 const knownFile = (mime: string) => receiptFileTypes.some(type => type === mime);
@@ -127,28 +124,45 @@ export async function confirmReceipt(scope: WorkspaceScope, receiptId: string, i
   const receipt = await scope.findReceipt(receiptId);
   if (!receipt || receipt.ownerId !== scope.actor.id) throw new DecisionError(404, "找不到票据草稿。");
   if (receipt.published) return receiptSummary(receipt);
-  const { fields, activityId } = input;
+  const { fields, newBooking } = input;
   if (fields.date && !isLocalDate(fields.date) || fields.endDate && !isLocalDate(fields.endDate)) {
     throw new DecisionError(400, "请核对票据日期。");
   }
-  const current = await scope.read();
-  const notebook = current.notebook;
-  if (!notebook) throw new DecisionError(409, "请先初始化旅行工作区。");
-  if (activityId && !notebook.events.some(activity => activity.id === activityId)) {
-    throw new DecisionError(404, "所选预订已移除，请选择其他预订。");
+  if (newBooking && (input.activityId || input.expenseId)) {
+    throw new DecisionError(400, "新建预约时请取消关联已有预约和账目。");
   }
-  if (!activityId && !input.recordExpense) throw new DecisionError(400, "请选择要关联的预订，或将此票据记为日常支出。");
+  const current = await scope.read();
+  const notebook = current.notebook ?? blankNotebook(scope.trip);
   if (await scope.findDuplicate(receipt.fingerprint)) throw new DecisionError(409, "相同的文件或邮件已导入。");
 
-  const activity = notebook.events.find(event => event.id === activityId);
+  let activity = notebook.events.find(event => event.id === input.activityId);
+  if (input.activityId && !activity) throw new DecisionError(404, "所选预订已移除，请选择其他预订。");
+  if (newBooking) {
+    let booking: Activity;
+    try {
+      booking = createBookingActivity(notebook, fields, newBooking, crypto.randomUUID());
+    } catch (failure) {
+      throw new DecisionError(400, failure instanceof Error ? failure.message : "请核对预约信息。");
+    }
+    const order = normalize(booking.order ?? "");
+    const duplicate = order && notebook.events.some(event => normalize(event.order ?? "") === order &&
+      event.day === booking.day && (!event.time || !booking.time || event.time === booking.time));
+    if (duplicate) throw new DecisionError(409, "这天已有相同订单号的预约，请选择关联已有预约。");
+    if (notebook.events.length >= 1000) throw new DecisionError(409, "这趟旅行的行程已达上限。");
+    activity = booking;
+    notebook.events.push(booking);
+  }
+  const activityId = activity?.id ?? null;
+  if (!activityId && !input.recordExpense) throw new DecisionError(400, "请选择已有预约、新建预约，或记为日常支出。");
   if (activity) {
+    if (activity.status === "free") activity.status = "booked";
     if (!activity.order && fields.order.trim()) activity.order = fields.order.trim();
     if (!activity.price && fields.amount && fields.currency) {
       activity.price = fields.amount;
       activity.currency = fields.currency;
     }
   }
-  if (input.recordExpense) writeReceiptExpense(notebook, scope.actor.id, receiptId, input);
+  if (input.recordExpense) writeReceiptExpense(notebook, scope.actor.id, receiptId, { ...input, activityId });
   await scope.write(notebook, current.version);
   await scope.publishReceipt(receiptId, fields, activityId);
   return receiptSummary({ ...receipt, fields, activityId, published: true });

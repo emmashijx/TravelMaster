@@ -43,7 +43,10 @@ export function buildDemoApi(recognize?: RecognizeReceipt) {
     if (typeof id !== "string" || store.list(id).status !== 200) throw new DecisionError(401, "请先登录。");
     return { id, name: id };
   }
-  const workspace = { ...memoryWorkspaceStore(store.members), access, allowDemoIds: true };
+  const workspace = { ...memoryWorkspaceStore(store.members, (tripId, actorId) => {
+    const result = store.list(actorId);
+    return result.status === 200 ? result.body.find(trip => trip.id === tripId) : undefined;
+  }), access, allowDemoIds: true };
   registerWorkspaceRoutes(app, workspace);
   registerReceiptRoutes(app, workspace, recognize);
   registerGmailReceiptRoutes(app, workspace, memoryGmailCredentials(id => {

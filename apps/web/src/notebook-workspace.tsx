@@ -151,7 +151,8 @@ export function TripWorkspace({ client, canCreate, useLiveDecisions = false, ren
           const kind = event.data.panel;
           const id = typeof event.data.recordId === "string" ? event.data.recordId : undefined;
           if (kind === "activity" || kind === "checklist" || kind === "map") setPanel({ kind, id });
-          if (kind === "receipts" && workspace.actor.role !== "viewer") setPanel({ kind, daily: id === "daily" });
+          if (kind === "receipts" && workspace.actor.role !== "viewer") setPanel({ kind, daily: id === "daily", gmail: id === "gmail" });
+          if (kind === "booking" && workspace.actor.role !== "viewer") setPanel({ kind });
         }
       }
       if (event.data?.type === "travelmaster-import" && trip && trip.role !== "viewer" && trip.id === event.data.id) {

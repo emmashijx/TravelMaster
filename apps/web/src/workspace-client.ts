@@ -1,11 +1,8 @@
 import { workspacePath } from "../../../packages/contracts/src/trip-notebook.ts";
 import type {
-  Notebook, Receipt, ReceiptDraft, ReceiptFields, Workspace,
+  Notebook, Receipt, ReceiptConfirmation, ReceiptDraft, Workspace,
 } from "../../../packages/contracts/src/trip-notebook.ts";
 
-export type ReceiptConfirmation = {
-  fields: ReceiptFields; activityId: string | null; recordExpense: boolean; expenseId?: string | null; expenseDate?: string;
-};
 type ReceiptUpload = { text?: string; files: { name: string; mime: string; data: string }[] };
 
 export class WorkspaceRequestError extends Error {

@@ -5,7 +5,7 @@ import { DecisionError } from "./decisions.ts";
 import { createReceiptRecognizer } from "./receipt-recognition.ts";
 import type { RecognizeReceipt } from "./receipt-recognition.ts";
 import { confirmReceipt, makeDraft, uploadBodyLimit } from "./receipts.ts";
-import type { ReceiptConfirmation } from "./receipts.ts";
+import type { ReceiptConfirmation } from "../../../packages/contracts/src/trip-notebook.ts";
 import type { ReceiptFile } from "./receipt-types.ts";
 import { requireEditor, tripParams } from "./workspace.ts";
 import type { TripParams, WorkspaceOptions } from "./workspace.ts";

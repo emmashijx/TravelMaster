@@ -94,4 +94,12 @@ test("Gmail add-on reads the selected message only after an action and previews 
   assert.equal(request.payload.fields.amount, "239");
   assert.equal(request.payload.recordExpense, false);
   assert.deepEqual(access, ["active-token", "active-token"]);
+
+  const empty = context.previewCard("trip-1", { ...draft, suggestedActivityId: null }, []);
+  assert.match(JSON.stringify(empty), /新建预约并保存凭证/);
+  assert.doesNotMatch(JSON.stringify(empty), /确认关联/);
+  context.confirmImport(event({ ...fields, bookingKind: "住宿" }, { trip: "trip-1", receipt: "receipt-1", mode: "create" }));
+  assert.equal(requests.at(-1).payload.activityId, null);
+  assert.equal(requests.at(-1).payload.newBooking, "住宿");
+
 });

@@ -105,7 +105,7 @@ export function postgresWorkspaceStore(db: NodePgDatabase): WorkspaceStore {
         const actor = members.find((member: WorkspaceMember) => member.id === actorId);
         if (!actor) throw new DecisionError(404, "找不到这趟旅行。");
         return use({
-          actor, members,
+          trip, actor, members,
           async read() {
             const { rows: [row] } = await tx.execute<{ notebook: Notebook; version: number }>(sql`
               SELECT notebook, version FROM trip_notebooks WHERE trip_id = ${tripId}

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { categories, dateAfter, maxReceiptBytes, receiptFileTypes } from "../../../packages/contracts/src/trip-notebook.ts";
-import type { Notebook, ReceiptDraft, ReceiptFields, Workspace } from "../../../packages/contracts/src/trip-notebook.ts";
+import { bookingKinds, categories, dateAfter, maxReceiptBytes, receiptFileTypes } from "../../../packages/contracts/src/trip-notebook.ts";
+import type { BookingKind, Notebook, ReceiptDraft, ReceiptFields, Workspace } from "../../../packages/contracts/src/trip-notebook.ts";
 import type { WorkspaceClient } from "./workspace-client.ts";
+
+const newBookingValue = "new:booking";
 
 const formatMime: Record<string, string> = {
   pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp",
@@ -19,14 +21,15 @@ async function encodeFile(file: File): Promise<string> {
 
 type Props = {
   workspace: Workspace; notebook: Notebook; client: WorkspaceClient; tripId: string; initialActivity?: string;
-  daily?: boolean; today: string; initialize(): Promise<void>; refresh(): Promise<void>; done(activity: string | null): void;
+  daily?: boolean; gmail?: boolean; today: string; initialize(): Promise<void>; refresh(): Promise<void>; done(activity: string | null): void;
 };
 
-export function WorkspaceReceipts({ workspace, notebook, client, tripId, initialActivity, daily, today, initialize, refresh, done }: Props) {
+export function WorkspaceReceipts({ workspace, notebook, client, tripId, initialActivity, daily, gmail, today, initialize, refresh, done }: Props) {
   const [drafts, setDrafts] = useState<ReceiptDraft[]>([]);
   const [draft, setDraft] = useState<ReceiptDraft>();
   const [fields, setFields] = useState<ReceiptFields>();
   const [selected, setSelected] = useState(initialActivity ?? "");
+  const [kind, setKind] = useState<BookingKind | "">("");
   const [expense, setExpense] = useState(!!daily);
   const [expenseId, setExpenseId] = useState("");
   const [expenseDate, setExpenseDate] = useState(today);
@@ -48,7 +51,8 @@ export function WorkspaceReceipts({ workspace, notebook, client, tripId, initial
     setIssue("");
     setDraft(value);
     setFields(value.fields);
-    setSelected(initialActivity ?? value.suggestedActivityId ?? "");
+    setSelected(initialActivity ?? value.suggestedActivityId ?? (daily ? "" : newBookingValue));
+    setKind(bookingKinds.find(item => item === value.fields.category) ?? "");
     setExpense(!!daily);
     setExpenseId("");
     setExpenseDate(daily && value.fields.date ? value.fields.date : today);
@@ -76,7 +80,6 @@ export function WorkspaceReceipts({ workspace, notebook, client, tripId, initial
         }
         attachments.push({ name: file.name.slice(0, 180), mime, data: await encodeFile(file) });
       }
-      await initialize();
       const value = await client.upload(tripId, { files: attachments, text });
       setDrafts(items => [value, ...items]);
       selectDraft(value);
@@ -92,13 +95,16 @@ export function WorkspaceReceipts({ workspace, notebook, client, tripId, initial
     setPending(true);
     setIssue("");
     try {
-      await initialize();
-      await client.confirm(tripId, draft.id, {
-        fields, activityId: selected || null, recordExpense: expense,
-        ...(expense ? { expenseDate, expenseId: expenseId || null } : {}),
+      const newBooking = selected === newBookingValue;
+      if (newBooking && !kind) { setIssue("请选择预约类型。"); return; }
+      if (!newBooking) await initialize();
+      const result = await client.confirm(tripId, draft.id, {
+        fields, activityId: newBooking ? null : selected || null, recordExpense: expense,
+        ...(newBooking && kind ? { newBooking: kind } : {}),
+        ...(expense ? { expenseDate, expenseId: newBooking ? null : expenseId || null } : {}),
       });
       await refresh();
-      done(selected || null);
+      done(result.activityId);
     } catch (failure) { setIssue(failure instanceof Error ? failure.message : "暂时无法确认票据。"); }
     finally { setPending(false); }
   }
@@ -112,9 +118,10 @@ export function WorkspaceReceipts({ workspace, notebook, client, tripId, initial
     } catch (failure) { setIssue(failure instanceof Error ? failure.message : "暂时无法生成配对码。"); }
   }
 
+  const creatingBooking = selected === newBookingValue;
   const expenseCandidates = notebook.expenses.filter(item => (item.activityId ?? "") === selected);
   const input = (label: string, field: keyof Pick<ReceiptFields, "title" | "date" | "endDate" | "time" | "order" | "amount" | "currency">, type = "text") =>
-    fields && <label>{label}<input type={type} value={fields[field]} maxLength={field === "currency" ? 3 : field === "order" ? 160 : 120}
+    fields && <label>{label}<input type={type} value={fields[field]} required={creatingBooking && (field === "title" || field === "date")} maxLength={field === "currency" ? 3 : field === "order" ? 160 : 120}
       pattern={field === "currency" ? "[A-Z]{3}" : field === "amount" ? "[0-9]{1,10}([.][0-9]{1,3})?" : undefined}
       inputMode={field === "amount" ? "decimal" : undefined}
       onChange={event => setFields({ ...fields, [field]: field === "currency" ? event.target.value.toUpperCase() : event.target.value })} /></label>;
@@ -161,26 +168,33 @@ export function WorkspaceReceipts({ workspace, notebook, client, tripId, initial
           <option value="unknown">待核实</option><option value="due">待付款</option><option value="paid">已付款</option>
         </select></label>
       </div>
-      <label>关联已有预订<select value={selected} onChange={event => { setSelected(event.target.value); setExpenseId(""); }}>
-        <option value="">选择预订，或作为日常支出</option>
+      <label>凭证保存到<select value={selected} onChange={event => { setSelected(event.target.value); setExpenseId(""); }}>
+        <option value="">仅记为日常支出</option>
+        <option value={newBookingValue}>新建预约并保存凭证</option>
         {notebook.events.filter(activity => activity.day < notebook.length).slice().sort((left, right) => left.day - right.day).map(activity => <option key={activity.id} value={activity.id}>
           {dateAfter(notebook.start, activity.day)} · {activity.title}{activity.order && " · " + activity.order}
         </option>)}
       </select></label>
-      {draft.suggestedActivityId && <p>已按订单号、名称和日期推荐现有预订，请核对。</p>}
+      {selected === draft.suggestedActivityId && <p>已推荐匹配的预约，请核对。</p>}
+      {creatingBooking && <label>预约类型<select required value={kind} onChange={event => setKind(event.target.value as BookingKind | "")}>
+        <option value="">请选择预约类型</option>
+        {bookingKinds.map(value => <option key={value}>{value}</option>)}
+      </select></label>}
       <label className="work-check"><input type="checkbox" checked={expense} onChange={event => setExpense(event.target.checked)} />同时确认记账</label>
       {expense && <div className="work-two">
         <label>记账日期<input type="date" required value={expenseDate} onChange={event => setExpenseDate(event.target.value)} /></label>
-        <label>已有账目<select value={expenseId} onChange={event => setExpenseId(event.target.value)}>
+        {!creatingBooking && <label>已有账目<select value={expenseId} onChange={event => setExpenseId(event.target.value)}>
           <option value="">使用匹配账目，或新增</option>{expenseCandidates.map(item => <option key={item.id} value={item.id}>{item.title} · {item.currency} {item.amount}</option>)}
-        </select></label>
+        </select></label>}
       </div>}
-      <div className="work-actions work-confirm"><button disabled={pending || (!selected && !expense)}>确认{selected ? "关联" : "入账"}</button>
+      <div className="work-actions work-confirm"><button disabled={pending || (!selected && !expense)}>{creatingBooking ? "新建预约并保存凭证" : selected ? "确认关联" : "确认入账"}</button>
         <button type="button" className="secondary" onClick={() => { setDraft(undefined); setFields(undefined); setPreview(undefined); }}>稍后处理</button></div>
     </form>}
-    <details className="work-gmail"><summary>从 Gmail 导入</summary>
+    <details className="work-gmail" open={gmail || undefined}><summary>从 Gmail 导入</summary>
       <p>在 Gmail 安装 Travel Master 扩展后，用配对码连接。打开订单邮件即可在侧栏选择「导入 Travel Master」。</p>
-      <div className="work-actions"><button type="button" className="secondary" onClick={() => void pair()}>生成配对码</button>
+      <div className="work-actions">
+        <a href="https://mail.google.com/" target="_blank" rel="noreferrer">打开 Gmail</a>
+        <button type="button" className="secondary" onClick={() => void pair()}>生成配对码</button>
         <button type="button" className="work-link" onClick={() => {
           if (!window.confirm("解除 Gmail 与 Travel Master 的连接？")) return;
           pairVersion.current++;

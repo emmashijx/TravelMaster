@@ -1,4 +1,5 @@
 const travelMasterUrl = "https://emma.ey-cn.com/travelmaster/";
+const bookingKinds = ["住宿", "交通", "门票"];
 const supported = ["application/pdf", "image/png", "image/jpeg", "image/webp"];
 const maxAttachmentBytes = 8 * 1024 * 1024;
 const keys = { token: "travelmasterToken", trip: "travelmasterTrip" };
@@ -130,7 +131,7 @@ function startImport(event) {
       for (const { blob, index } of choices) picker.addItem(blob.getName() || "附件", String(index), choices.length === 1 && blob.getSize() <= maxAttachmentBytes);
       section.addWidget(picker);
     }
-    section.addWidget(text("邮件正文用于识别。确认后，所选附件与识别结果会关联到预订。"))
+    section.addWidget(text("邮件正文用于识别。预览后可以关联已有预约，或新建预约并保存所选附件。"))
       .addWidget(button("预览识别结果", "previewImport"));
     return update(card("选择票据来源").addSection(section).build());
   } catch (error) { return failure(error); }
@@ -169,12 +170,17 @@ function previewCard(trip, draft, bookings) {
   if (draft.recognition === "manual") section.addWidget(text("没有识别到足够信息，可以手动填写。"));
   if (draft.duplicateId) section.addWidget(text("旅行里有相似凭证，请先核对。"));
   if (draft.files.length) section.addWidget(text("附件 · " + draft.files.map(file => file.name).join("、")));
-  const pick = CardService.newSelectionInput().setFieldName("booking").setTitle("关联已有预订")
-    .setType(CardService.SelectionInputType.DROPDOWN);
-  pick.addItem("请选择预订", "none", !draft.suggestedActivityId);
-  for (const item of bookings.slice(0, 100)) pick.addItem(item.date + " · " + item.title + (item.order ? " · " + item.order : ""),
-    item.id, item.id === draft.suggestedActivityId);
-  section.addWidget(pick);
+  if (bookings.length) {
+    const visible = bookings.slice(0, 100);
+    const recommended = bookings.find(item => item.id === draft.suggestedActivityId);
+    if (recommended && !visible.includes(recommended)) visible.unshift(recommended);
+    const pick = CardService.newSelectionInput().setFieldName("booking").setTitle("关联已有预约")
+      .setType(CardService.SelectionInputType.DROPDOWN);
+    pick.addItem("请选择预约", "none", !recommended);
+    for (const item of visible) pick.addItem(item.date + " · " + item.title + (item.order ? " · " + item.order : ""),
+      item.id, item.id === draft.suggestedActivityId);
+    section.addWidget(pick);
+  }
   for (const key of Object.keys(receiptFieldLabels)) {
     section.addWidget(CardService.newTextInput().setFieldName(key).setTitle(receiptFieldLabels[key]).setValue(draft.fields[key]));
   }
@@ -184,8 +190,12 @@ function previewCard(trip, draft, bookings) {
     payment.addItem(label, key, draft.fields.payment === key);
   }
   section.addWidget(payment);
-  if (!bookings.length) section.addWidget(text("已保留草稿。添加预订后，可在 Travel Master 的「未确认的票据」继续。"));
-  else section.addWidget(button("确认关联", "confirmImport", { trip, receipt: draft.id }));
+  if (bookings.length) section.addWidget(button("确认关联", "confirmImport", { trip, receipt: draft.id }));
+  const type = CardService.newSelectionInput().setFieldName("bookingKind").setTitle("新建预约的类型")
+    .setType(CardService.SelectionInputType.DROPDOWN);
+  type.addItem("请选择类型", "none", !bookingKinds.includes(draft.fields.category));
+  for (const kind of bookingKinds) type.addItem(kind, kind, draft.fields.category === kind);
+  section.addWidget(type).addWidget(button("新建预约并保存凭证", "confirmImport", { trip, receipt: draft.id, mode: "create" }));
   section.addWidget(openWeb());
   return card("预览识别结果").addSection(section).build();
 }
@@ -194,16 +204,18 @@ function confirmImport(event) {
   try {
     const token = userProperties().getProperty(keys.token);
     const params = actionParams(event);
+    const creating = params.mode === "create";
     const booking = singleInput(event, "booking");
-    if (!booking || booking === "none") return CardService.newActionResponseBuilder()
-      .setNotification(CardService.newNotification().setText("请先选择要关联的预订。")).build();
+    const kind = singleInput(event, "bookingKind");
+    if (creating && !bookingKinds.includes(kind)) throw new Error("请先选择新建预约的类型。");
+    if (!creating && (!booking || booking === "none")) throw new Error("请先选择要关联的预约。");
     const fields = {};
     for (const key of Object.keys(receiptFieldLabels)) fields[key] = singleInput(event, key).trim();
     fields.currency = fields.currency.toUpperCase();
     fields.payment = singleInput(event, "payment") || "unknown";
     api("trips/" + encodeURIComponent(params.trip) + "/drafts/" + encodeURIComponent(params.receipt) + "/confirm", "post",
-      { activityId: booking, fields, recordExpense: false }, token);
-    return update(card("凭证已关联").addSection(CardService.newCardSection()
+      { activityId: creating ? null : booking, fields, recordExpense: false, ...(creating ? { newBooking: kind } : {}) }, token);
+    return update(card(creating ? "预约与凭证已保存" : "凭证已关联").addSection(CardService.newCardSection()
       .addWidget(text("可在 Travel Master 查看凭证或确认支出。")).addWidget(openWeb())).build());
   } catch (error) {
     if (!userProperties().getProperty(keys.token)) return failure(error);

@@ -1,11 +1,14 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { isLocalDate, notebookUpdateSchema, workspacePath } from "../../../packages/contracts/src/trip-notebook.ts";
 import type { Notebook, NotebookUpdate, ReceiptFields, Workspace, WorkspaceMember } from "../../../packages/contracts/src/trip-notebook.ts";
+import type { Trip } from "../../../packages/contracts/src/trips.ts";
 import { receiptSummary } from "./receipt-types.ts";
 import type { StoredReceipt } from "./receipt-types.ts";
 import { DecisionError } from "./decisions.ts";
 
+export type WorkspaceTrip = Pick<Trip, "name" | "startDate" | "endDate">;
 export type WorkspaceScope = {
+  trip: WorkspaceTrip;
   actor: WorkspaceMember;
   members: WorkspaceMember[];
   read(): Promise<Workspace>;
@@ -104,7 +107,10 @@ export function registerWorkspaceRoutes(app: FastifyInstance, options: Workspace
   });
 }
 
-export function memoryWorkspaceStore(membersFor: (tripId: string) => WorkspaceMember[]) {
+export function memoryWorkspaceStore(
+  membersFor: (tripId: string) => WorkspaceMember[],
+  tripFor: (tripId: string, actorId: string) => WorkspaceTrip | undefined,
+) {
   const records = new Map<string, { notebook: Notebook; version: number }>();
   const receipts = new Map<string, StoredReceipt[]>();
   const pending = new Map<string, Promise<unknown>>();
@@ -113,11 +119,12 @@ export function memoryWorkspaceStore(membersFor: (tripId: string) => WorkspaceMe
       const run = async () => {
         const members = membersFor(tripId);
         const actor = members.find(member => member.id === actorId);
-        if (!actor) throw new DecisionError(404, "找不到这趟旅行。");
+        const trip = tripFor(tripId, actorId);
+        if (!actor || !trip) throw new DecisionError(404, "找不到这趟旅行。");
         const files = receipts.get(tripId) ?? [];
         receipts.set(tripId, files);
         return use({
-          actor, members,
+          trip, actor, members,
           async read() {
             const current = records.get(tripId);
             return { actor, members, version: current?.version ?? 0, notebook: structuredClone(current?.notebook ?? null), receipts: files.filter(receipt => receipt.published).map(receiptSummary) };

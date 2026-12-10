@@ -8,13 +8,36 @@ if (config.hasWorkspace) {
     button.type = 'button'; button.textContent = label; button.dataset.workspacePanel = panel;
     nav.append(button);
   }
-  for (const [section, label] of [['#bookings', '导入票据'], ['#journal', '拍照记账']]) {
+  const bookingActions = document.querySelector('#booking-toolbar');
+  for (const [label, panel, source] of [
+    ['从 Gmail 导入', 'receipts', 'gmail'],
+    ['上传 PDF 或截图', 'receipts', 'file'],
+    ['手动添加预约', 'booking', 'manual'],
+  ]) {
     const button = document.createElement('button');
-    button.type = 'button'; button.textContent = label; button.dataset.workspacePanel = 'receipts';
-    button.dataset.editorAction = 'true';
-    if (section === '#journal') button.dataset.workspaceId = 'daily';
-    (document.querySelector(section + ' .sectionhead') || document.querySelector(section)).append(button);
+    button.type = 'button';
+    button.textContent = label;
+    button.dataset.workspacePanel = panel;
+    button.dataset.workspaceId = source;
+    if (source !== 'gmail') button.className = 'secondary';
+    bookingActions.append(button);
   }
+  window.travelmasterBookingActions = () => {
+    const empty = document.querySelector('#bookinglist .empty');
+    const toolbar = document.querySelector('#bookings .sectionhead');
+    (empty || toolbar).append(bookingActions);
+    bookingActions.hidden = false;
+  };
+  window.travelmasterBookingActions();
+  const expenseButton = document.createElement('button');
+  expenseButton.type = 'button';
+  expenseButton.textContent = '拍照记账';
+  expenseButton.dataset.workspacePanel = 'receipts';
+  expenseButton.dataset.workspaceId = 'daily';
+  expenseButton.dataset.editorAction = 'true';
+  (document.querySelector('#journal .sectionhead') || document.querySelector('#journal')).append(expenseButton);
+  const storageNote = document.querySelector('main > .footnote');
+  if (storageNote) storageNote.remove();
   const agendaBlock = document.createElement('div');
   agendaBlock.className = 'workspace-agenda';
   document.querySelector('#schedule .sectionhead').after(agendaBlock);

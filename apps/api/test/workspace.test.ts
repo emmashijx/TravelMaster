@@ -182,3 +182,73 @@ test("production notebook returns domain and bearer errors without swallowing pa
   assert.equal(missingTrip.statusCode, 404);
   assert.equal(missingTrip.json().code, "NOT_FOUND");
 });
+
+test("file preview can create a first booking and receipt in one confirmation, including retries", async t => {
+  const app = buildDemoApi(input => Promise.resolve(recognizePlainText(input.text)));
+  t.after(() => app.close());
+  const get = async (account: string) => (await app.inject({ url: path, headers: headers(account) })).json<Workspace>();
+  const draftResponse = await app.inject({
+    method: "POST", url: path + "/receipts/drafts", headers: headers("owner"), payload: {
+      files: [file], text: "Kyoto Hotel\nBooking reference KY2077\n2027-03-20\n2027-03-22\nEUR 240\nPay at the property",
+    },
+  });
+  assert.equal(draftResponse.statusCode, 200);
+  const draft = draftResponse.json<ReceiptDraft>();
+  assert.equal(draft.suggestedActivityId, null);
+  assert.equal((await get("owner")).notebook, null);
+  assert.deepEqual((await get("editor")).receipts, []);
+
+  const base = { fields: draft.fields, activityId: null, newBooking: "住宿", recordExpense: false };
+  const confirm = (payload: typeof base) => app.inject({
+    method: "POST", url: path + "/receipts/drafts/" + draft.id + "/confirm",
+    headers: headers("owner"), payload,
+  });
+  assert.equal((await confirm({ ...base, fields: { ...draft.fields, date: "2027-03-19" } })).statusCode, 400);
+  assert.equal((await confirm({ ...base, recordExpense: true })).statusCode, 400);
+  assert.equal((await get("owner")).notebook, null);
+  const responses = await Promise.all([confirm(base), confirm(base)]);
+  assert.deepEqual(responses.map(response => response.statusCode), [200, 200]);
+  assert.equal(responses[0].json().activityId, responses[1].json().activityId);
+  const shared = await get("editor");
+  assert.equal(shared.notebook?.events.length, 1);
+  assert.deepEqual(shared.notebook?.events.map(event => ({
+    title: event.title, slot: event.slot, order: event.order, endDate: event.endDate, price: event.price, status: event.status,
+  })), [{ title: "Kyoto Hotel", slot: "住宿", order: "KY2077", endDate: "2027-03-22", price: "240", status: "booked" }]);
+  assert.equal(shared.receipts[0].activityId, shared.notebook?.events[0].id);
+  assert.deepEqual(shared.notebook?.expenses, []);
+
+  const again = (await app.inject({
+    method: "POST", url: path + "/receipts/drafts", headers: headers("owner"),
+    payload: { files: [photo], text: "Kyoto Hotel\nBooking reference KY2077\n2027-03-20" },
+  })).json<ReceiptDraft>();
+  assert.equal(again.suggestedActivityId, shared.notebook?.events[0].id);
+  const duplicateBooking = await app.inject({
+    method: "POST", url: path + "/receipts/drafts/" + again.id + "/confirm",
+    headers: headers("owner"), payload: { ...base, fields: again.fields },
+  });
+  assert.equal(duplicateBooking.statusCode, 409);
+});
+
+test("a paired Gmail account can confirm the first reservation from a message without an attachment", async t => {
+  const app = buildDemoApi(input => Promise.resolve(recognizePlainText(input.text)));
+  t.after(() => app.close());
+  const pair = (await app.inject({ url: gmail + "/pairings", method: "POST", headers: headers("editor") })).json();
+  const token = (await app.inject({ url: gmail + "/exchange", method: "POST", payload: { code: pair.code } })).json().token;
+  const bearer = { authorization: "Bearer " + token };
+  const gmailTrip = gmail + "/trips/demo-kyoto";
+  const preview = (await app.inject({
+    method: "POST", url: gmailTrip + "/drafts", headers: bearer,
+    payload: { messageId: "new-rail-journey", files: [], text: "Kyoto Train\nBooking reference RAIL113\n2027-03-20\n08:30" },
+  })).json<ReceiptDraft>();
+  assert.equal(preview.suggestedActivityId, null);
+  const result = await app.inject({
+    method: "POST", url: gmailTrip + "/drafts/" + preview.id + "/confirm", headers: bearer,
+    payload: { fields: preview.fields, activityId: null, newBooking: "交通", recordExpense: false },
+  });
+  assert.equal(result.statusCode, 200, result.body);
+  const shared = (await app.inject({ url: path, headers: headers("owner") })).json<Workspace>();
+  assert.equal(shared.notebook?.events[0].slot, "交通");
+  assert.equal(shared.notebook?.events[0].time, "08:30");
+  assert.equal(shared.receipts[0].source, "gmail");
+  assert.equal(shared.receipts[0].activityId, shared.notebook?.events[0].id);
+});
