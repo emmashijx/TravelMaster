@@ -2,10 +2,18 @@ import type { ApiError, CreateTripInput, Trip } from "@travelmaster/contracts";
 import { tripPath } from "@travelmaster/contracts";
 import type { DemoAccount } from "@travelmaster/contracts/demo";
 import { createDemoTripStore, demoUserHeader } from "@travelmaster/contracts/demo";
+import { createDecisionClient } from "./decision-client.ts";
+import type { DecisionClient } from "./decision-client.ts";
+
+import { createWorkspaceClient } from "./workspace-client.ts";
+import type { WorkspaceClient } from "./workspace-client.ts";
 
 export interface TripClient {
   list(signal?: AbortSignal): Promise<Trip[]>;
   create(input: CreateTripInput): Promise<Trip>;
+  deleteTrip?(tripId: string, confirmation: string): Promise<void>;
+  decisions?: DecisionClient;
+  workspace?: WorkspaceClient;
 }
 
 export function createHttpTripClient(demoAccount?: DemoAccount): TripClient {
@@ -23,6 +31,8 @@ export function createHttpTripClient(demoAccount?: DemoAccount): TripClient {
   }
 
   return {
+    decisions: createDecisionClient(import.meta.env.DEV ? demoAccount : undefined),
+    workspace: createWorkspaceClient(import.meta.env.DEV ? demoAccount : undefined),
     list: signal => request<Trip[]>({ signal }),
     create: input => request<Trip>({
       method: "POST",
@@ -39,6 +49,13 @@ export function createTripClient(account: DemoAccount): TripClient {
   if (import.meta.env.MODE === "local-api") return createHttpTripClient(account);
 
   return {
+    async deleteTrip(tripId, confirmation) {
+      const result = demoStore.list(account);
+      const trip = result.status === 200 && result.body.find(item => item.id === tripId);
+      if (!trip || trip.name.trim() !== confirmation.trim() || !demoStore.removeOwnedTrip(tripId, account)) {
+        throw new Error("旅行名称或权限已变更，请刷新后重试。");
+      }
+    },
     async list() {
       const result = demoStore.list(account);
       if (result.status !== 200) throw new Error(result.body.message);
