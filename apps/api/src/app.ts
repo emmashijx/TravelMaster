@@ -46,6 +46,10 @@ export function buildDemoApi(recognize?: RecognizeReceipt) {
   const workspace = { ...memoryWorkspaceStore(store.members, (tripId, actorId) => {
     const result = store.list(actorId);
     return result.status === 200 ? result.body.find(trip => trip.id === tripId) : undefined;
+  }, (tripId, actorId) => {
+    if (!store.removeOwnedTrip(tripId, actorId)) return false;
+    decisions.delete(tripId);
+    return true;
   }), access, allowDemoIds: true };
   registerWorkspaceRoutes(app, workspace);
   registerReceiptRoutes(app, workspace, recognize);

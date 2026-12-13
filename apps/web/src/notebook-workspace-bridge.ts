@@ -1,9 +1,21 @@
 export const notebookWorkspaceBridge = String.raw`
+if (config.canDeleteTrip) {
+  const dialog = document.querySelector('#tripdialog');
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'trip-delete-entry';
+  remove.textContent = '删除旅行';
+  remove.onclick = () => {
+    dialog.close();
+    parent.postMessage({ type: 'travelmaster-delete-trip', id: config.trip.id }, config.parentOrigin);
+  };
+  dialog.querySelector('.actions').prepend(remove);
+}
 if (config.hasWorkspace) {
   document.documentElement.dataset.sharedNotebook = 'loading';
   const notify = (type, data = {}) => parent.postMessage({ type, id: config.trip.id, ...data }, config.parentOrigin);
   const nav = document.querySelector('.nav');
-  for (const [label, panel] of [['旅行清单','checklist'],['行程地图','map']]) {
+  for (const [label, panel] of [['旅行清单','checklist'],['行程地图','map'],['个人总结','consumption']]) {
     const button = document.createElement('button');
     button.type = 'button'; button.textContent = label; button.dataset.workspacePanel = panel;
     nav.append(button);

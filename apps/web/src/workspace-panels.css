@@ -37,3 +37,17 @@
 @media(max-width:570px){.work-dialog>header,.work-dialog>main{padding-inline:14px}.work-dialog{max-height:calc(100dvh - 16px)}.work-list li>*+*{margin-inline-start:4px}.work-map-canvas{height:380px}}
 
 .work-confirm{position:sticky;bottom:0;z-index:20;background:var(--surface);padding:9px 0;margin:0;border-top:1px solid var(--line)}
+
+.consumption-toolbar{justify-content:space-between;align-items:center}
+.consumption-toolbar .work-actions{margin:0}
+.consumption-totals{display:grid;grid-template-columns:1.65fr 1fr 1fr;gap:12px;margin:14px 0 20px;padding:14px 0;border-block:1px solid var(--line);font-variant-numeric:tabular-nums}
+.consumption-totals dt{font-weight:600}
+.consumption-totals dd{margin:4px 0 0}
+.consumption-totals strong{font-size:1.28rem;color:var(--action)}
+.consumption-units{color:var(--muted);font-size:.9rem}
+.consumption-fields{border:0;padding:0;min-width:0;margin:0}
+.consumption-fields legend{padding:0;margin-bottom:10px;font-weight:600}
+.consumption-fields .work-actions{margin:12px 0 0}
+.consumption-fields input,.consumption-fields select{width:100%;min-width:0}
+.consumption-entries li{display:flex;justify-content:space-between;align-items:center;gap:10px}
+@media(max-width:390px){.consumption-totals{grid-template-columns:1.55fr 1fr .85fr;gap:8px}}

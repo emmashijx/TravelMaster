@@ -6,7 +6,7 @@ import { registerPostgresNotebook } from "../src/workspace-postgres.ts";
 import { buildDemoApi } from "../src/app.ts";
 import { createReceiptRecognizer, recognizePlainText } from "../src/receipt-recognition.ts";
 import { blankNotebook, emptyReceiptFields } from "../../../packages/contracts/src/trip-notebook.ts";
-import type { Notebook, ReceiptDraft, Workspace } from "../../../packages/contracts/src/trip-notebook.ts";
+import type { ConsumptionSummary, Notebook, ReceiptDraft, Workspace } from "../../../packages/contracts/src/trip-notebook.ts";
 
 const trip = { name: "京都周末", startDate: "2027-03-20", endDate: "2027-03-22" };
 const path = "/api/v1/trips/demo-kyoto/workspace";
@@ -251,4 +251,81 @@ test("a paired Gmail account can confirm the first reservation from a message wi
   assert.equal(shared.notebook?.events[0].time, "08:30");
   assert.equal(shared.receipts[0].source, "gmail");
   assert.equal(shared.receipts[0].activityId, shared.notebook?.events[0].id);
+});
+
+test("only the owner can delete a named trip and its shared workspace", async t => {
+  const app = buildDemoApi(input => Promise.resolve(recognizePlainText(input.text)));
+  t.after(() => app.close());
+  const erase = (account: string, confirmation: string) => app.inject({
+    method: "DELETE", url: path, headers: headers(account), payload: { confirmation },
+  });
+  const list = async (account: string) => (await app.inject({
+    url: "/api/v1/trips", headers: headers(account),
+  })).json();
+  const independent = await app.inject({
+    method: "POST", url: "/api/v1/trips", headers: headers("owner"),
+    payload: { ...trip, name: "保留的旅行", destination: "京都", timeZone: "Asia/Tokyo" },
+  });
+  assert.equal(independent.statusCode, 201);
+  const saved = await app.inject({
+    method: "PUT", url: path, headers: headers("owner"),
+    payload: { version: 0, notebook: seedNotebook() },
+  });
+  assert.equal(saved.statusCode, 200);
+  const draft = (await app.inject({
+    method: "POST", url: path + "/receipts/drafts", headers: headers("editor"),
+    payload: { files: [file], text: "Kyoto Hotel\n2027-03-20" },
+  })).json<ReceiptDraft>();
+  assert.equal((await erase("anonymous", trip.name)).statusCode, 401);
+  assert.equal((await erase("outsider", trip.name)).statusCode, 404);
+  assert.equal((await erase("viewer", trip.name)).statusCode, 403);
+  assert.equal((await erase("editor", trip.name)).statusCode, 403);
+  assert.equal((await erase("owner", "其他旅行")).statusCode, 409);
+  assert.equal((await list("editor")).length, 1);
+
+  const deleted = await erase("owner", trip.name);
+  assert.equal(deleted.statusCode, 200, deleted.body);
+  assert.deepEqual((await list("owner")).map((value: { name: string }) => value.name), ["保留的旅行"]);
+  assert.deepEqual(await list("editor"), []);
+  assert.equal((await app.inject({ url: path, headers: headers("owner") })).statusCode, 404);
+  assert.equal((await app.inject({
+    url: path + "/receipts/" + draft.id + "/files/0", headers: headers("editor"),
+  })).statusCode, 404);
+  assert.equal((await erase("owner", trip.name)).statusCode, 404);
+});
+
+test("consumption is personal, retries are counted once, and deleting a trip updates the lifetime summary", async t => {
+  const app = buildDemoApi();
+  t.after(() => app.close());
+  const url = path + "/consumption";
+  const date = trip.startDate;
+  const cola = { id: "cans", date, kind: "cola", quantity: 2, sizeMl: 330 };
+  const add = (payload: object, account = "owner", endpoint = url) =>
+    app.inject({ method: "POST", url: endpoint, headers: headers(account), payload });
+  const read = (account: string, endpoint = url) => app.inject({ url: endpoint, headers: headers(account) });
+  assert.equal((await read("outsider")).statusCode, 404);
+  assert.equal((await app.inject({ url })).statusCode, 401);
+  assert.equal((await add({ ...cola, actorId: "viewer" })).statusCode, 400);
+  assert.equal((await add({ ...cola, date: "2027-03-19" })).statusCode, 400);
+  assert.equal((await add({ ...cola, sizeMl: 0 })).statusCode, 400);
+  assert.equal((await add(cola)).statusCode, 200);
+  assert.equal((await add(cola)).statusCode, 200);
+  const bottle = await add({ ...cola, id: "bottle", sizeMl: 500, quantity: 1 });
+  assert.deepEqual(bottle.json<ConsumptionSummary>().current, { colaCount: 3, colaMl: 1160, iceCream: 0, fries: 0 });
+  assert.equal((await add({ id: "scoops", date, kind: "iceCream", quantity: 2 }, "viewer")).statusCode, 200);
+  assert.deepEqual((await read("viewer")).json<ConsumptionSummary>().entries.map(entry => entry.id), ["scoops"]);
+  await app.inject({ method: "DELETE", url: url + "/scoops", headers: headers("owner") });
+  assert.equal((await read("viewer")).json<ConsumptionSummary>().all.iceCream, 2);
+
+  const second = await app.inject({ method: "POST", url: "/api/v1/trips", headers: headers("owner"),
+    payload: { ...trip, name: "下一趟旅行", destination: "东京", timeZone: "Asia/Tokyo" } });
+  assert.equal(second.statusCode, 201);
+  const secondUrl = "/api/v1/trips/" + second.json().id + "/workspace/consumption";
+  const fries = (await add({ id: "fries", date, kind: "fries", quantity: 3 }, "owner", secondUrl)).json<ConsumptionSummary>();
+  assert.deepEqual(fries.current, { colaCount: 0, colaMl: 0, iceCream: 0, fries: 3 });
+  assert.deepEqual(fries.all, { colaCount: 3, colaMl: 1160, iceCream: 0, fries: 3 });
+  const undone = await app.inject({ method: "DELETE", url: url + "/bottle", headers: headers("owner") });
+  assert.equal(undone.json<ConsumptionSummary>().all.colaMl, 660);
+  assert.equal((await app.inject({ method: "DELETE", url: path, headers: headers("owner"), payload: { confirmation: trip.name } })).statusCode, 200);
+  assert.deepEqual((await read("owner", secondUrl)).json<ConsumptionSummary>().all, fries.current);
 });

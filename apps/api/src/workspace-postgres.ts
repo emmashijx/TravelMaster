@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { FastifyInstance } from "fastify";
-import { blankNotebook } from "../../../packages/contracts/src/trip-notebook.ts";
-import type { Activity, Expense, Notebook, WorkspaceMember } from "../../../packages/contracts/src/trip-notebook.ts";
+import { blankNotebook, sumConsumption } from "../../../packages/contracts/src/trip-notebook.ts";
+import type { Activity, ConsumptionEntry, Expense, Notebook, WorkspaceMember } from "../../../packages/contracts/src/trip-notebook.ts";
 import { DecisionError } from "./decisions.ts";
 import { registerGmailReceiptRoutes } from "./gmail-receipts.ts";
 import type { GmailCredentialStore, GmailTrip } from "./gmail-receipts.ts";
@@ -47,6 +47,22 @@ export async function migrateNotebook(db: NodePgDatabase) {
       )
     `);
     await tx.execute(sql`CREATE INDEX IF NOT EXISTS trip_gmail_actor_idx ON trip_gmail_credentials (actor_id)`);
+    await tx.execute(sql`
+      CREATE TABLE IF NOT EXISTS trip_consumption (
+        trip_id uuid NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+        actor_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+        id text NOT NULL,
+        entry_date date NOT NULL,
+        kind text NOT NULL CHECK (kind IN ('cola', 'iceCream', 'fries')),
+        quantity integer NOT NULL CHECK (quantity BETWEEN 1 AND 999),
+        size_ml integer,
+        recorded_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (trip_id, actor_id, id),
+        CHECK ((kind = 'cola' AND size_ml IS NOT NULL AND size_ml BETWEEN 1 AND 10000)
+          OR (kind <> 'cola' AND size_ml IS NULL))
+      )
+    `);
+    await tx.execute(sql`CREATE INDEX IF NOT EXISTS trip_consumption_actor_idx ON trip_consumption (actor_id, trip_id)`);
   });
 }
 
@@ -122,6 +138,36 @@ export function postgresWorkspaceStore(db: NodePgDatabase): WorkspaceStore {
               notebook = fromLegacyRecords(trip, result.rows, members);
             }
             return { actor, members, version: row?.version ?? 0, notebook, receipts: rows.map((item: { document: StoredReceipt }) => receiptSummary(item.document)) };
+          },
+          async deleteTrip() {
+            await tx.execute(sql`DELETE FROM trips WHERE id = ${tripId}`);
+          },
+          async consumption() {
+            const { rows } = await tx.execute<{ entry: ConsumptionEntry }>(sql`
+              SELECT jsonb_strip_nulls(jsonb_build_object('id', id, 'date', entry_date::text,
+                'kind', kind, 'quantity', quantity, 'sizeMl', size_ml)) AS entry
+              FROM trip_consumption WHERE trip_id = ${tripId} AND actor_id = ${actorId}
+              ORDER BY entry_date DESC, recorded_at DESC, id
+            `);
+            const entries = rows.map((row: { entry: ConsumptionEntry }) => row.entry);
+            const { rows: grouped } = await tx.execute<{ kind: ConsumptionEntry["kind"]; quantity: number; sizeMl?: number }>(sql`
+              SELECT kind, size_ml AS "sizeMl", sum(quantity)::float8 AS quantity
+              FROM trip_consumption AS logs JOIN trip_members AS members
+                ON members.trip_id = logs.trip_id AND members.user_id = logs.actor_id
+              WHERE logs.actor_id = ${actorId}
+              GROUP BY kind, size_ml
+            `);
+            return { entries, current: sumConsumption(entries), all: sumConsumption(grouped) };
+          },
+          async addConsumption(entry) {
+            await tx.execute(sql`
+              INSERT INTO trip_consumption (trip_id, actor_id, id, entry_date, kind, quantity, size_ml)
+              VALUES (${tripId}, ${actorId}, ${entry.id}, ${entry.date}, ${entry.kind}, ${entry.quantity},
+                ${entry.kind === "cola" ? entry.sizeMl : null}) ON CONFLICT (trip_id, actor_id, id) DO NOTHING
+            `);
+          },
+          async removeConsumption(id) {
+            await tx.execute(sql`DELETE FROM trip_consumption WHERE trip_id = ${tripId} AND actor_id = ${actorId} AND id = ${id}`);
           },
           async draftCount() {
             const { rows: [row] } = await tx.execute<{ count: number }>(sql`

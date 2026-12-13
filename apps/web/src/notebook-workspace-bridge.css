@@ -14,3 +14,5 @@
 #bookinglist .empty .booking-actions{justify-content:center;margin-top:14px}
 #bookings .sectionhead{flex-wrap:wrap;gap:10px}
 @media(max-width:560px){.booking-actions:not([hidden]){justify-content:flex-start}#bookinglist .empty .booking-actions{display:grid;justify-items:stretch;justify-content:center}}
+
+#tripdialog .trip-delete-entry{margin-right:auto;background:transparent;border-color:transparent;color:var(--action);text-decoration:underline;text-underline-offset:3px}

@@ -14,3 +14,8 @@ main:has(.notebook-frame){max-width:none;margin:0;padding:0}main:has(.notebook-f
 
 .workspace-sync{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;padding:8px 16px;margin:0;color:var(--midnight);background:var(--surface);border-bottom:1px solid var(--line)}
 .workspace-sync p{margin:0}
+
+.trip-delete-form{display:grid;gap:14px}
+.trip-delete-form label{display:grid;gap:6px}
+.trip-delete-form p{margin:0;overflow-wrap:anywhere}
+.trip-delete-form .work-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px}

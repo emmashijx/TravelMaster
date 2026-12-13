@@ -61,6 +61,13 @@ export function markLegacyMigrated(tripId: string) {
   try { localStorage.setItem(legacyMigratedKey(tripId), "true"); } catch { /* Import has already succeeded. */ }
 }
 
+export function forgetLegacyNotebook(tripId: string) {
+  try {
+    localStorage.removeItem("travelmaster-notebook-v1:" + tripId);
+    localStorage.removeItem(legacyMigratedKey(tripId));
+  } catch { /* The server has already deleted the trip. */ }
+}
+
 export function readLegacyNotebook(trip: Trip): Notebook | null {
   try {
     if (localStorage.getItem(legacyMigratedKey(trip.id))) return null;

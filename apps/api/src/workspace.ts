@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { isLocalDate, notebookUpdateSchema, workspacePath } from "../../../packages/contracts/src/trip-notebook.ts";
-import type { Notebook, NotebookUpdate, ReceiptFields, Workspace, WorkspaceMember } from "../../../packages/contracts/src/trip-notebook.ts";
+import { consumptionEntrySchema, deleteTripSchema, isLocalDate, notebookUpdateSchema, sumConsumption, workspaceId, workspacePath } from "../../../packages/contracts/src/trip-notebook.ts";
+import type { ConsumptionEntry, ConsumptionSummary, DeleteTripInput, Notebook, NotebookUpdate, ReceiptFields, Workspace, WorkspaceMember } from "../../../packages/contracts/src/trip-notebook.ts";
 import type { Trip } from "../../../packages/contracts/src/trips.ts";
 import { receiptSummary } from "./receipt-types.ts";
 import type { StoredReceipt } from "./receipt-types.ts";
@@ -12,6 +12,10 @@ export type WorkspaceScope = {
   actor: WorkspaceMember;
   members: WorkspaceMember[];
   read(): Promise<Workspace>;
+  deleteTrip(): Promise<void>;
+  consumption(): Promise<ConsumptionSummary>;
+  addConsumption(entry: ConsumptionEntry): Promise<void>;
+  removeConsumption(id: string): Promise<void>;
   draftCount(): Promise<number>;
   draftList(): Promise<StoredReceipt[]>;
   findReceipt(id: string): Promise<StoredReceipt | undefined>;
@@ -91,6 +95,47 @@ export function registerWorkspaceRoutes(app: FastifyInstance, options: Workspace
     const actor = await access(request);
     return store.withTrip(request.params.tripId, actor.id, false, scope => scope.read());
   });
+  app.delete<{ Params: TripParams; Body: DeleteTripInput }>(workspacePath, {
+    schema: { ...schema, body: deleteTripSchema },
+  }, async request => {
+    const actor = await access(request);
+    return store.withTrip(request.params.tripId, actor.id, true, async scope => {
+      if (scope.actor.role !== "owner") throw new DecisionError(403, "只有旅行所有者可以删除旅行。");
+      if (request.body.confirmation.trim() !== scope.trip.name.trim()) {
+        throw new DecisionError(409, "旅行名称不匹配，请核对后再删除。");
+      }
+      await scope.deleteTrip();
+      return { ok: true };
+    });
+  });
+  const consumptionPath = workspacePath + "/consumption";
+  app.get<{ Params: TripParams }>(consumptionPath, { schema }, async request => {
+    const actor = await access(request);
+    return store.withTrip(request.params.tripId, actor.id, false, scope => scope.consumption());
+  });
+  app.post<{ Params: TripParams; Body: ConsumptionEntry }>(consumptionPath, {
+    schema: { ...schema, body: consumptionEntrySchema },
+  }, async request => {
+    const actor = await access(request);
+    return store.withTrip(request.params.tripId, actor.id, true, async scope => {
+      const { date } = request.body;
+      if (!isLocalDate(date) || date < scope.trip.startDate || date > scope.trip.endDate) {
+        throw new DecisionError(400, "请选择这趟旅行内的有效日期。");
+      }
+      await scope.addConsumption(request.body);
+      return scope.consumption();
+    });
+  });
+  const baseParams = tripParams(options.allowDemoIds);
+  app.delete<{ Params: TripParams & { entryId: string } }>(consumptionPath + "/:entryId", {
+    schema: { params: { ...baseParams, required: [...baseParams.required, "entryId"], properties: { ...baseParams.properties, entryId: workspaceId } } },
+  }, async request => {
+    const actor = await access(request);
+    return store.withTrip(request.params.tripId, actor.id, true, async scope => {
+      await scope.removeConsumption(request.params.entryId);
+      return scope.consumption();
+    });
+  });
   app.put<{ Params: TripParams; Body: NotebookUpdate }>(workspacePath, {
     bodyLimit: 5 * 1024 * 1024,
     schema: { ...schema, body: notebookUpdateSchema },
@@ -110,9 +155,11 @@ export function registerWorkspaceRoutes(app: FastifyInstance, options: Workspace
 export function memoryWorkspaceStore(
   membersFor: (tripId: string) => WorkspaceMember[],
   tripFor: (tripId: string, actorId: string) => WorkspaceTrip | undefined,
+  remove: (tripId: string, actorId: string) => boolean,
 ) {
   const records = new Map<string, { notebook: Notebook; version: number }>();
   const receipts = new Map<string, StoredReceipt[]>();
+  const consumption = new Map<string, Map<string, ConsumptionEntry[]>>();
   const pending = new Map<string, Promise<unknown>>();
   const store: WorkspaceStore = {
     async withTrip(tripId, actorId, writing, use) {
@@ -128,6 +175,29 @@ export function memoryWorkspaceStore(
           async read() {
             const current = records.get(tripId);
             return { actor, members, version: current?.version ?? 0, notebook: structuredClone(current?.notebook ?? null), receipts: files.filter(receipt => receipt.published).map(receiptSummary) };
+          },
+          async deleteTrip() {
+            if (!remove(tripId, actorId)) throw new DecisionError(409, "旅行状态已变更，请刷新后重试。");
+            records.delete(tripId);
+            receipts.delete(tripId);
+            consumption.delete(tripId);
+          },
+          async consumption() {
+            const entries = [...(consumption.get(tripId)?.get(actorId) ?? [])].sort((a, b) => b.date.localeCompare(a.date));
+            const all = [...consumption.entries()].flatMap(([id, actors]) => tripFor(id, actorId) ? actors.get(actorId) ?? [] : []);
+            return { entries, current: sumConsumption(entries), all: sumConsumption(all) };
+          },
+          async addConsumption(entry) {
+            const actors = consumption.get(tripId) ?? new Map<string, ConsumptionEntry[]>();
+            const entries = actors.get(actorId) ?? [];
+            if (entries.some(existing => existing.id === entry.id)) return;
+            actors.set(actorId, [entry, ...entries]);
+            consumption.set(tripId, actors);
+          },
+          async removeConsumption(id) {
+            const actors = consumption.get(tripId);
+            const entries = actors?.get(actorId);
+            if (entries) actors?.set(actorId, entries.filter(entry => entry.id !== id));
           },
           async draftCount() { return files.filter(receipt => !receipt.published && receipt.ownerId === actorId).length; },
           async draftList() { return files.filter(receipt => !receipt.published && receipt.ownerId === actorId).map(receipt => ({ ...receipt, files: receipt.files.map(file => ({ ...file, data: "" })) })); },

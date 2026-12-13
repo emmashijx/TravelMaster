@@ -4,13 +4,14 @@ import type { Trip } from "@travelmaster/contracts";
 import type { Notebook } from "../../../packages/contracts/src/trip-notebook.ts";
 import { createWorkspaceClient } from "./workspace-client.ts";
 import { useSharedNotebook } from "./use-shared-notebook.ts";
-import { agenda, importLegacyNotebook, markLegacyMigrated, readLegacyNotebook } from "./workspace-data.ts";
+import { agenda, forgetLegacyNotebook, importLegacyNotebook, markLegacyMigrated, readLegacyNotebook } from "./workspace-data.ts";
 import type { WorkspacePanel } from "./workspace-panels.tsx";
 import type { DecisionList } from "../../../packages/contracts/src/decisions.ts";
 import { DecisionDialog } from "./decision-dialog.tsx";
 import type { DecisionEntry } from "./decision-dialog.tsx";
 import { createDecisionClient } from "./decision-client.ts";
 import type { TripClient } from "./client.ts";
+import { TripDeleteDialog } from "./trip-delete-dialog.tsx";
 import { TripForm } from "./trip-form.tsx";
 import { ItineraryImportDialog } from "./itinerary-import-dialog.tsx";
 import type { ImportResult } from "./itinerary-import-dialog.tsx";
@@ -39,6 +40,7 @@ export function TripWorkspace({ client, canCreate, useLiveDecisions = false, ren
   const [loadError, setLoadError] = useState("");
   const [selected, setSelected] = useState("");
   const [creating, setCreating] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [panel, setPanel] = useState<WorkspacePanel>();
   const [now, setNow] = useState(() => new Date());
   const [legacyDone, setLegacyDone] = useState<string>();
@@ -55,6 +57,8 @@ export function TripWorkspace({ client, canCreate, useLiveDecisions = false, ren
   const hasWorkspace = !!workspaceClient;
   const notebookState = useSharedNotebook(trip, workspaceClient);
   const { workspace, notebook, save: saveNotebook, refresh: refreshNotebook } = notebookState;
+  const deleteTrip = workspaceClient?.deleteTrip ?? client.deleteTrip;
+  const canDeleteTrip = !!deleteTrip && (workspace?.actor.role ?? trip?.role) === "owner";
   const legacy = useMemo(() => hasWorkspace && trip && legacyDone !== trip.id && readLegacyNotebook(trip), [hasWorkspace, trip, legacyDone]);
   const itineraryAgenda = useMemo(() => trip && notebook && workspace && agenda(notebook, trip.timeZone, workspace.actor.id, now),
     [trip, notebook, workspace, now]);
@@ -62,6 +66,15 @@ export function TripWorkspace({ client, canCreate, useLiveDecisions = false, ren
   const hasDecisions = !!decisionClient;
   const shared = decisionList?.tripId === tripId ? decisionList?.list : undefined;
   const canManageMembers = !!renderMembers && (shared?.role ?? trip?.role) === "owner";
+
+  const switchTrip = useCallback((id: string) => {
+    setImportRange(undefined);
+    setDecisionEntry(undefined);
+    setShowMembers(false);
+    setConfirmDelete(false);
+    setPanel(undefined);
+    setSelected(id);
+  }, []);
 
   const loadDecisions = useCallback(async (signal?: AbortSignal) => {
     if (!tripId || !decisionClient) return;
@@ -127,16 +140,25 @@ export function TripWorkspace({ client, canCreate, useLiveDecisions = false, ren
     return () => controller.abort();
   }, [client]);
   useEffect(() => {
+    if (notebookState.errorStatus !== 404 || !tripId) return;
+    const controller = new AbortController();
+    void client.list(controller.signal).then(next => {
+      if (controller.signal.aborted || next.some(item => item.id === tripId)) return;
+      setTrips(next);
+      switchTrip(next[0]?.id ?? "");
+    }).catch(() => undefined);
+    return () => controller.abort();
+  }, [client, tripId, notebookState.errorStatus, switchTrip]);
+
+  useEffect(() => {
     function message(event: MessageEvent) {
       if (event.source !== frame.current?.contentWindow || event.origin !== location.origin) return;
       if (event.data?.type === "travelmaster-create" && canCreate) setCreating(true);
       if (event.data?.type === "travelmaster-select" && trips?.some(t => t.id === event.data.id)) {
-        setImportRange(undefined);
-        setDecisionEntry(undefined);
-        setShowMembers(false);
-        setPanel(undefined);
-        setSelected(event.data.id);
+        switchTrip(event.data.id);
       }
+      if (event.data?.type === "travelmaster-delete-trip" && canDeleteTrip &&
+          trip?.id === event.data.id) setConfirmDelete(true);
       if (event.data?.type === "travelmaster-members" && canManageMembers && trip?.id === event.data.id) setShowMembers(true);
       if (event.data?.type === "travelmaster-decision" && hasDecisions && trip && trip.id === event.data.id) {
         const entry = event.data.entry;
@@ -150,7 +172,7 @@ export function TripWorkspace({ client, canCreate, useLiveDecisions = false, ren
         if (event.data.type === "travelmaster-workspace-open") {
           const kind = event.data.panel;
           const id = typeof event.data.recordId === "string" ? event.data.recordId : undefined;
-          if (kind === "activity" || kind === "checklist" || kind === "map") setPanel({ kind, id });
+          if (kind === "activity" || kind === "checklist" || kind === "map" || kind === "consumption") setPanel({ kind, id });
           if (kind === "receipts" && workspace.actor.role !== "viewer") setPanel({ kind, daily: id === "daily", gmail: id === "gmail" });
           if (kind === "booking" && workspace.actor.role !== "viewer") setPanel({ kind });
         }
@@ -165,8 +187,8 @@ export function TripWorkspace({ client, canCreate, useLiveDecisions = false, ren
     }
     window.addEventListener("message", message);
     return () => window.removeEventListener("message", message);
-  }, [trip, trips, canCreate, hasDecisions, canManageMembers, hasWorkspace, workspace, notebook, saveNotebook]);
-  const document = useMemo(() => trip && notebookDocument(trip, trips ?? [], hasDecisions, canManageMembers, hasWorkspace), [trip, trips, hasDecisions, canManageMembers, hasWorkspace]);
+  }, [trip, trips, canCreate, hasDecisions, canManageMembers, hasWorkspace, workspace, notebook, saveNotebook, canDeleteTrip, switchTrip]);
+  const document = useMemo(() => trip && notebookDocument(trip, trips ?? [], hasDecisions, canManageMembers, hasWorkspace, canDeleteTrip), [trip, trips, hasDecisions, canManageMembers, hasWorkspace, canDeleteTrip]);
   const error = decisionError?.tripId === tripId ? decisionError?.message : undefined;
   const showMigration = !!(legacy && trip && workspace && notebook && workspace.actor.role !== "viewer");
   function exportRejected() {
@@ -197,10 +219,18 @@ export function TripWorkspace({ client, canCreate, useLiveDecisions = false, ren
       syncFrame(); syncNotebookFrame();
     }} />}
     {trip && panel && workspace && notebook && workspaceClient && itineraryAgenda && <Suspense fallback={<p role="status">正在加载…</p>}><WorkspacePanelDialog
-      key={trip.id} panel={panel} tripId={trip.id} today={itineraryAgenda.date} workspace={workspace} notebook={notebook}
+      key={trip.id} panel={panel} trip={trip} today={itineraryAgenda.date} workspace={workspace} notebook={notebook}
       client={workspaceClient} save={next => saveNotebook(notebook, next)}
       initialize={async () => { if (!workspace.notebook) await saveNotebook(notebook, notebook); }}
       refresh={refreshNotebook} open={setPanel} close={() => setPanel(undefined)} /></Suspense>}
+    {trip && deleteTrip && canDeleteTrip && confirmDelete && <TripDeleteDialog key={trip.id} name={trip.name}
+      onClose={() => setConfirmDelete(false)} onDelete={async () => {
+        await deleteTrip(trip.id, trip.name.trim());
+        const next = (trips ?? []).filter(item => item.id !== trip.id);
+        forgetLegacyNotebook(trip.id);
+        setTrips(next);
+        switchTrip(next[0]?.id ?? "");
+      }} />}
     {trip && renderMembers && canManageMembers && showMembers && <MembersDialog onClose={() => setShowMembers(false)}>{renderMembers(trip.id)}</MembersDialog>}
     {trip && decisionEntry && decisionClient && <DecisionDialog trip={shared ? { ...trip, role: shared.role } : trip}
       entry={decisionEntry} client={decisionClient} onChange={() => void loadDecisions()} onClose={() => setDecisionEntry(undefined)} />}

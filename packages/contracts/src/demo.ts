@@ -51,6 +51,14 @@ export function createDemoTripStore() {
       return { status: 200, body: visibleTrips };
     },
 
+    removeOwnedTrip(tripId: string, account: unknown) {
+      if (!isDemoUser(account)) return false;
+      const index = trips.findIndex(entry => entry.trip.id === tripId && entry.members[account] === "owner");
+      if (index === -1) return false;
+      trips.splice(index, 1);
+      return true;
+    },
+
     create(account: unknown, input: unknown):
       | { status: 201; body: Trip }
       | { status: 400 | 401; body: ApiError } {

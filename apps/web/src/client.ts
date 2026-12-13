@@ -11,6 +11,7 @@ import type { WorkspaceClient } from "./workspace-client.ts";
 export interface TripClient {
   list(signal?: AbortSignal): Promise<Trip[]>;
   create(input: CreateTripInput): Promise<Trip>;
+  deleteTrip?(tripId: string, confirmation: string): Promise<void>;
   decisions?: DecisionClient;
   workspace?: WorkspaceClient;
 }
@@ -48,6 +49,13 @@ export function createTripClient(account: DemoAccount): TripClient {
   if (import.meta.env.MODE === "local-api") return createHttpTripClient(account);
 
   return {
+    async deleteTrip(tripId, confirmation) {
+      const result = demoStore.list(account);
+      const trip = result.status === 200 && result.body.find(item => item.id === tripId);
+      if (!trip || trip.name.trim() !== confirmation.trim() || !demoStore.removeOwnedTrip(tripId, account)) {
+        throw new Error("旅行名称或权限已变更，请刷新后重试。");
+      }
+    },
     async list() {
       const result = demoStore.list(account);
       if (result.status !== 200) throw new Error(result.body.message);

@@ -1,6 +1,6 @@
 import { workspacePath } from "../../../packages/contracts/src/trip-notebook.ts";
 import type {
-  Notebook, Receipt, ReceiptConfirmation, ReceiptDraft, Workspace,
+  ConsumptionEntry, ConsumptionSummary, Notebook, Receipt, ReceiptConfirmation, ReceiptDraft, Workspace,
 } from "../../../packages/contracts/src/trip-notebook.ts";
 
 type ReceiptUpload = { text?: string; files: { name: string; mime: string; data: string }[] };
@@ -27,6 +27,14 @@ export function createWorkspaceClient(account?: string) {
   }
   return {
     get: (tripId: string, signal?: AbortSignal) => request<Workspace>(path(tripId), "GET", undefined, signal),
+    deleteTrip: (tripId: string, confirmation: string) =>
+      request<{ ok: true }>(path(tripId), "DELETE", { confirmation }),
+    consumption: (tripId: string, signal?: AbortSignal) =>
+      request<ConsumptionSummary>(path(tripId, "/consumption"), "GET", undefined, signal),
+    addConsumption: (tripId: string, entry: ConsumptionEntry) =>
+      request<ConsumptionSummary>(path(tripId, "/consumption"), "POST", entry),
+    removeConsumption: (tripId: string, id: string) =>
+      request<ConsumptionSummary>(path(tripId, "/consumption/" + encodeURIComponent(id)), "DELETE"),
     put: (tripId: string, version: number, notebook: Notebook) =>
       request<{ version: number }>(path(tripId), "PUT", { version, notebook }),
     drafts: (tripId: string) => request<ReceiptDraft[]>(path(tripId, "/receipts/drafts")),

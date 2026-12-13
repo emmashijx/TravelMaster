@@ -142,6 +142,31 @@ export function createBookingActivity(
 
 export const receiptFileTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const;
 export const maxReceiptBytes = 8 * 1024 * 1024;
+export const deleteTripSchema = object({ confirmation: text(100) });
+export const consumptionKinds = ["cola", "iceCream", "fries"] as const;
+const consumptionFields = { id: workspaceId, date: localDate, quantity: Type.Integer({ minimum: 1, maximum: 999 }) };
+export const consumptionEntrySchema = Type.Union([
+  object({ ...consumptionFields, kind: Type.Literal("cola"), sizeMl: Type.Integer({ minimum: 1, maximum: 10_000 }) }),
+  object({ ...consumptionFields, kind: Type.Literal("iceCream") }),
+  object({ ...consumptionFields, kind: Type.Literal("fries") }),
+]);
+export type ConsumptionEntry = Static<typeof consumptionEntrySchema>;
+export type ConsumptionTotals = { colaCount: number; colaMl: number; iceCream: number; fries: number };
+export type ConsumptionSummary = { entries: ConsumptionEntry[]; current: ConsumptionTotals; all: ConsumptionTotals };
+
+export function sumConsumption(entries: (Pick<ConsumptionEntry, "kind" | "quantity"> & { sizeMl?: number })[]): ConsumptionTotals {
+  const totals: ConsumptionTotals = { colaCount: 0, colaMl: 0, iceCream: 0, fries: 0 };
+  for (const { kind, quantity, sizeMl } of entries) {
+    if (kind === "cola") {
+      totals.colaCount += quantity;
+      totals.colaMl += quantity * (sizeMl ?? 0);
+    } else {
+      totals[kind] += quantity;
+    }
+  }
+  return totals;
+}
+export type DeleteTripInput = Static<typeof deleteTripSchema>;
 export const workspacePath = "/api/v1/trips/:tripId/workspace";
 
 export function dateAfter(date: string, days: number): string {

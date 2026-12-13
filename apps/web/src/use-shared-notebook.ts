@@ -10,7 +10,7 @@ export function useSharedNotebook(trip?: Trip, client?: WorkspaceClient) {
   const tripId = trip?.id;
   const blank = useMemo(() => trip && blankNotebook(trip), [trip]);
   const [state, setState] = useState<{ tripId: string; workspace: Workspace }>();
-  const [issue, setIssue] = useState<{ tripId: string; message: string }>();
+  const [issue, setIssue] = useState<{ tripId: string; message: string; status?: number }>();
   const [saving, setSaving] = useState(0);
   const rejected = useRef<{ tripId: string; data: Notebook }>(undefined);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -32,7 +32,8 @@ export function useSharedNotebook(trip?: Trip, client?: WorkspaceClient) {
         if (failure instanceof WorkspaceRequestError && [401, 403, 404].includes(failure.status)) {
           setState(undefined);
         }
-        setIssue({ tripId, message: failure instanceof Error ? failure.message : "无法读取共享旅行。" });
+        setIssue({ tripId, message: failure instanceof Error ? failure.message : "无法读取共享旅行。",
+          status: failure instanceof WorkspaceRequestError ? failure.status : undefined });
       }
     }
   }, [tripId, client, apply]);
@@ -87,6 +88,7 @@ export function useSharedNotebook(trip?: Trip, client?: WorkspaceClient) {
   const workspace = state?.tripId === tripId ? state?.workspace : undefined;
   return {
     workspace, notebook: workspace?.notebook ?? blank, refresh, save, saving,
+    errorStatus: issue?.tripId === tripId ? issue?.status : undefined,
     error: issue?.tripId === tripId ? issue?.message : undefined,
     rejected: rejected.current?.tripId === tripId ? rejected.current?.data : undefined,
   };
