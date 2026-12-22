@@ -1,3 +1,4 @@
+import { registerWallet } from "./wallet.ts";
 import Fastify from "fastify";
 import type { FastifyRequest } from "fastify";
 import { apiErrorSchema, createTripSchema, tripListSchema, tripPath, tripSchema } from "@travelmaster/contracts";
@@ -53,6 +54,7 @@ export function buildDemoApi(recognize?: RecognizeReceipt) {
   }), access, allowDemoIds: true };
   registerWorkspaceRoutes(app, workspace);
   registerReceiptRoutes(app, workspace, recognize);
+  registerWallet(app, access);
   registerGmailReceiptRoutes(app, workspace, memoryGmailCredentials(id => {
     const result = store.list(id);
     return result.status === 200 ? result.body.filter(trip => trip.role !== "viewer") : [];

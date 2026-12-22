@@ -108,3 +108,7 @@ export async function readItineraryFile(file: File, range: ImportRange): Promise
   if (result.rows.length > maxImportRows) throw new Error(`一次最多导入 ${maxImportRows} 条，请拆分文件。`);
   return result;
 }
+
+export async function scanWalletPdf(...args: Parameters<typeof import("./wallet-scan.ts").scanWalletPdf>) {
+  return (await import("./wallet-scan.ts")).scanWalletPdf(...args);
+}

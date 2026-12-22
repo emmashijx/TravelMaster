@@ -1,3 +1,5 @@
+import { walletPath } from "../../../packages/contracts/src/wallet.ts";
+import type { WalletTicket } from "../../../packages/contracts/src/wallet.ts";
 import { workspacePath } from "../../../packages/contracts/src/trip-notebook.ts";
 import type {
   ConsumptionEntry, ConsumptionSummary, Notebook, Receipt, ReceiptConfirmation, ReceiptDraft, Workspace,
@@ -25,7 +27,24 @@ export function createWorkspaceClient(account?: string) {
     if (!response.ok || result === null) throw new WorkspaceRequestError(response.status, result?.message ?? "暂时无法连接旅行工作区。");
     return result as Result;
   }
+  async function receiptFile(tripId: string, receiptId: string, index: number) {
+    const response = await fetch(path(tripId, "/receipts/" + encodeURIComponent(receiptId) + "/files/" + index),
+      { cache: "no-store", headers: account ? { "x-travelmaster-demo-user": account } : undefined });
+    if (!response.ok) throw new WorkspaceRequestError(response.status, "凭证暂时无法打开。");
+    return response.blob();
+  }
   return {
+    receiptFile,
+    issuePass: (ticket: WalletTicket, signal?: AbortSignal) =>
+      request<{ id: string }>("." + walletPath + "/passes", "POST", ticket, signal),
+    async walletFile(ids: string[]) {
+      const url = "." + walletPath + "/files?ids=" + ids.join(",");
+      // Safari handles Wallet MIME types on a direct authenticated navigation.
+      if (!account) return url;
+      const response = await fetch(url, { headers: { "x-travelmaster-demo-user": account } });
+      if (!response.ok) throw new Error("生成下载链接失败，请重新尝试。");
+      return URL.createObjectURL(await response.blob());
+    },
     get: (tripId: string, signal?: AbortSignal) => request<Workspace>(path(tripId), "GET", undefined, signal),
     deleteTrip: (tripId: string, confirmation: string) =>
       request<{ ok: true }>(path(tripId), "DELETE", { confirmation }),
@@ -47,10 +66,7 @@ export function createWorkspaceClient(account?: string) {
     discard: (tripId: string, draftId: string) =>
       request(path(tripId, "/receipts/drafts/" + encodeURIComponent(draftId)), "DELETE"),
     async download(tripId: string, receiptId: string, index: number, filename: string) {
-      const response = await fetch(path(tripId, "/receipts/" + encodeURIComponent(receiptId) + "/files/" + index),
-        { headers: account ? { "x-travelmaster-demo-user": account } : undefined });
-      if (!response.ok) throw new WorkspaceRequestError(response.status, "凭证暂时无法打开。");
-      const url = URL.createObjectURL(await response.blob());
+      const url = URL.createObjectURL(await receiptFile(tripId, receiptId, index));
       const anchor = document.createElement("a");
       anchor.download = filename;
       anchor.href = url;

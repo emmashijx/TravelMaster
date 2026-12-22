@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from "react";
+import { ReceiptWalletButton } from "./wallet-dialog.tsx";
+import { Fragment, lazy, Suspense, useState } from "react";
 import type { FormEvent } from "react";
 import { categories, dateAfter } from "../../../packages/contracts/src/trip-notebook.ts";
 import type { Activity, Expense, Notebook, Receipt, Workspace } from "../../../packages/contracts/src/trip-notebook.ts";
@@ -121,8 +122,10 @@ export function WorkspaceActivity({ activity, notebook, workspace, tripId, today
         {canEdit && <button type="button" className="secondary" onClick={() => setExpenseReceipt(receipt)}>
           {linkedExpenses.some(expense => expense.receiptId === receipt.id) ? "调整关联账目" : "确认支出"}
         </button>}
-        {receipt.files.map((file, index) => <button className="work-link" key={index}
-        type="button" onClick={() => void client.download(tripId, receipt.id, index, file.name).catch(failure => setIssue(failure.message))}>{file.name}</button>)}</div>
+        {receipt.files.map((file, index) => <Fragment key={index}><button className="work-link"
+        type="button" onClick={() => void client.download(tripId, receipt.id, index, file.name).catch(failure => setIssue(failure.message))}>{file.name}</button>
+        {file.mime === "application/pdf" && <ReceiptWalletButton client={client} tripId={tripId} receiptId={receipt.id}
+          index={index} name={file.name} fields={receipt.fields} />}</Fragment>)}</div>
     </li>)}</ul></section>}
     {expenseReceipt && <ReceiptExpenseForm key={expenseReceipt.id} receipt={expenseReceipt}
       existing={linkedExpenses} today={today} cancel={() => setExpenseReceipt(undefined)}

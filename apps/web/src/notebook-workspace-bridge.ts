@@ -11,6 +11,12 @@ if (config.canDeleteTrip) {
   };
   dialog.querySelector('.actions').prepend(remove);
 }
+const walletButton = document.createElement('button');
+walletButton.type = 'button';
+walletButton.textContent = '钱包制票';
+walletButton.dataset.workspacePanel = 'wallet';
+walletButton.onclick = () => parent.postMessage({ type: 'travelmaster-wallet', id: config.trip.id }, config.parentOrigin);
+document.querySelector('.nav').append(walletButton);
 if (config.hasWorkspace) {
   document.documentElement.dataset.sharedNotebook = 'loading';
   const notify = (type, data = {}) => parent.postMessage({ type, id: config.trip.id, ...data }, config.parentOrigin);
@@ -25,6 +31,7 @@ if (config.hasWorkspace) {
     ['从 Gmail 导入', 'receipts', 'gmail'],
     ['上传 PDF 或截图', 'receipts', 'file'],
     ['手动添加预约', 'booking', 'manual'],
+    ['钱包制票', 'wallet', 'file'],
   ]) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -90,7 +97,7 @@ if (config.hasWorkspace) {
   };
   document.addEventListener('click', event => {
     const button = event.target.closest('button[data-workspace-panel]');
-    if (button) notify('travelmaster-workspace-open', { panel: button.dataset.workspacePanel, recordId: button.dataset.workspaceId });
+    if (button && button !== walletButton) notify('travelmaster-workspace-open', { panel: button.dataset.workspacePanel, recordId: button.dataset.workspaceId });
   });
   window.addEventListener('message', event => {
     if (event.source !== parent || event.origin !== config.parentOrigin || event.data?.id !== config.trip.id ||

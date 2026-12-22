@@ -72,3 +72,23 @@ npm run dev -- --hostname 127.0.0.1
 - 旧版浏览器数据通过「导入到共享旅行」迁移。生产中旧 API 的已有旅行记录也会作为首次保存的起点。
 
 生产 API 镜像在现有共享决定镜像上使用 `apps/api/deploy/notebook.Dockerfile` 构建。继续使用现有 API 与 PostgreSQL，启动时添加旅行手记、私人凭证及 Gmail 配对表。Web 继续使用 `patch-live-notebook.mjs` 从固定基线本地生成 `/travelmaster/` 发布包。票据图像识别由服务端 `TRAVELMASTER_RECEIPT_API_KEY` 启用，可选 `TRAVELMASTER_RECEIPT_MODEL`。部署环境的密钥写入权限为 `600` 的 `.env`。没有识别服务时，文本 PDF 和邮件仍可用文本规则预填，图片可以继续手动关联。Gmail 安装和配对见 [扩展说明](apps/gmail/README.md)。
+
+## 从 PDF 制作 Apple Wallet 票券
+
+登录后打开「钱包制票」，即使没有旅行也可以使用。已有 PDF 可从「预约与凭证」的草稿、已保存凭证或关联行程详情中点「制成钱包票券」。单独制票时，只有确认导入当前旅行才会将原件传给原有的预约识别流程，沿用其 8 MB 限制及共享规则。
+
+- 浏览器使用本地 PDF.js 和 ZXing 逐页读码，同页多码分别生成预览，重复内容合并，网址默认不选。独立制票上限为 10 MB、30 页和 40 张票。
+- 支持 QR、Aztec、PDF417 和 Code 128 的可打印 ASCII 静态码。Code 128 上限 80 个字符，其余上限 1024。扫描件可以读码，票面文字需手动核对。动态码、二进制码和无法保真的内容请使用原件。
+- 确认后才把选中项的票码和票面字段交给 WalletWallet 签发和保存。只用[全方案开放的字段](https://www.walletwallet.dev/docs/)和预设颜色生成通用个人副本。请保留原票，修改显示信息不会改变原票的座位或入场权限。
+- 单张下载 `.pkpass`，多张按每包最多 10 张生成 `.pkpasses`。在 iPhone 上打开并确认添加。服务端按账号在内存中缓存签发结果最多 20 分钟，共 128 张，重启或容量不足时会提前失效。相同请求命中缓存时不会重新签发。
+
+仅在 API 的 `.env` 中配置 `WALLETWALLET_API_KEY`（权限 600），缺少密钥时仍支持预览和编辑。开发时从仓库根目录执行 `node --env-file=.env apps/api/src/dev.ts` 和 `pnpm dev:web:api`。运行 `pnpm test:workspace` 使用模拟签发器检查免费字段、账号隔离、限流响应、重复请求和批量文件，不占用签发额度。
+
+生产 API 继续使用 `notebook.Dockerfile`。在本机安装锁定依赖后，从仓库根目录运行下列命令生成最小构建上下文。解包后以该目录为 Docker 构建上下文，`-h` 会把 pnpm 链接的 fflate 复制成实际文件。通过现有 API 服务的 `env_file` 注入密钥，密钥文件保留在构建目录之外。前端同步包需保留生成的所有脚本、PDF worker 和 WASM 资源。
+
+```sh
+COPYFILE_DISABLE=1 tar -chzf /tmp/travelmaster-notebook-api.tgz \
+  apps/api/src/{wallet,workspace,workspace-postgres,receipts,receipt-types,receipt-recognition,gmail-receipts}.ts \
+  apps/api/deploy/{register-notebook.mjs,notebook.Dockerfile} \
+  packages/contracts/src/{wallet,trip-notebook}.ts apps/api/node_modules/fflate
+```

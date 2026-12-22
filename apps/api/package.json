@@ -8,6 +8,7 @@
   "dependencies": {
     "@travelmaster/contracts": "workspace:*",
     "drizzle-orm": "0.45.2",
-    "fastify": "5.12.8"
+    "fastify": "5.12.8",
+    "fflate": "^0.8.4"
   }
 }

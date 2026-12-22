@@ -12,7 +12,7 @@
     "dev:api": "pnpm --filter @travelmaster/api dev",
     "check": "tsc --noEmit && node packages/contracts/src/openapi.ts --check",
     "build": "pnpm check && pnpm --filter @travelmaster/web build",
-    "test:workspace": "node --test apps/api/test/workspace.test.ts apps/web/test/workspace-data.test.ts apps/gmail/test/addon.test.mjs",
+    "test:workspace": "node --test apps/api/test/workspace.test.ts apps/api/test/wallet.test.ts apps/web/test/workspace-data.test.ts apps/web/test/wallet-data.test.ts apps/gmail/test/addon.test.mjs",
     "openapi": "node packages/contracts/src/openapi.ts"
   },
   "devDependencies": {

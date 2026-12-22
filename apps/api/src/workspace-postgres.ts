@@ -1,3 +1,4 @@
+import { registerWallet } from "./wallet.ts";
 import { sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { FastifyInstance } from "fastify";
@@ -308,6 +309,7 @@ export function registerPostgresNotebook(app: FastifyInstance, db: NodePgDatabas
     });
     registerWorkspaceRoutes(notebook, options);
     registerReceiptRoutes(notebook, options);
+    registerWallet(notebook, access);
     registerGmailReceiptRoutes(notebook, options, postgresGmailCredentials(db));
   });
 }

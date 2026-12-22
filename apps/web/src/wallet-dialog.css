@@ -1,0 +1,25 @@
+.wallet-dialog{width:min(760px,calc(100% - 20px))}
+.wallet-dialog main{display:grid;gap:14px;line-height:1.5;overflow-wrap:anywhere}
+.wallet-dialog p,.wallet-dialog .work-actions{margin:0;font-size:.91rem}
+.wallet-dialog fieldset{border:0;margin:0;padding:0;min-width:0}
+.wallet-source{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.wallet-source p{flex:1 1 240px}
+.wallet-row{border-top:1px solid var(--line);padding:16px 0}
+.wallet-row>.work-check{font-weight:600;margin-bottom:12px}
+.wallet-dialog .work-check input{flex:none;min-height:18px}
+.wallet-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);align-items:center;gap:20px}
+.wallet-ticket{background:#20426b;color:white;padding:18px;border-radius:14px;align-self:start;font-size:.95rem}
+.wallet-ticket[data-color="green"]{background:#175746}
+.wallet-ticket[data-color="purple"]{background:#584376}
+.wallet-ticket[data-color="red"]{background:#993248}
+.wallet-ticket[data-color="orange"]{background:#a44712}
+.wallet-ticket[data-color="dark"]{background:#272934}
+.wallet-ticket div{display:flex;gap:10px;justify-content:space-between}
+.wallet-ticket h3{margin:24px 0 10px;font-size:1.35rem;line-height:1.2}
+.wallet-ticket img{display:block;max-width:100%;max-height:158px;margin:22px auto 0;padding:9px;background:white;border-radius:5px;object-fit:contain}
+.wallet-fields{display:grid;gap:8px;font-size:.9rem}
+.wallet-fields input,.wallet-fields select{font-size:1rem;width:100%;min-width:0}
+.wallet-row details{font-size:.86rem;color:var(--muted)}
+.wallet-footer{display:flex;flex-wrap:wrap;gap:10px;align-items:center;position:sticky;bottom:0;z-index:1;background:var(--surface);border-top:1px solid var(--line);padding:10px 0}
+.wallet-add{display:inline-block;padding:10px 16px;background:#101112;color:white;border-radius:9px;text-decoration:none;font-weight:600}
+@media(max-width:600px){.wallet-layout{grid-template-columns:minmax(0,1fr);gap:12px}.wallet-ticket{width:100%;max-width:350px;justify-self:center}.wallet-dialog main{grid-template-columns:minmax(0,1fr)}.wallet-dialog>header{flex-wrap:nowrap}.wallet-dialog>header button{flex:none}}

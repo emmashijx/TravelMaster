@@ -16,6 +16,7 @@ export type WorkspacePanel = {
   linkedActivity?: string;
   daily?: boolean;
   gmail?: boolean;
+  file?: File;
 };
 
 type Props = {
@@ -47,7 +48,7 @@ export function WorkspacePanelDialog({ panel, trip, today, workspace, notebook, 
       {panel.kind === "booking" && workspace.actor.role !== "viewer" && <WorkspaceBookingForm notebook={notebook} save={save} done={openActivity} />}
       {panel.kind === "receipts" && workspace.actor.role !== "viewer" && <WorkspaceReceipts key={panel.linkedActivity ?? (panel.daily ? "daily" : "receipt")}
         workspace={workspace} notebook={notebook} client={client} tripId={tripId} today={today} initialActivity={panel.linkedActivity}
-        daily={panel.daily} gmail={panel.gmail} initialize={initialize} refresh={refresh} done={id => id ? openActivity(id) : close()} />}
+        initialFile={panel.file} daily={panel.daily} gmail={panel.gmail} initialize={initialize} refresh={refresh} done={id => id ? openActivity(id) : close()} />}
     </main>
   </dialog>;
 }

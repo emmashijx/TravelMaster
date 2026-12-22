@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { ReceiptWalletButton } from "./wallet-dialog.tsx";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { bookingKinds, categories, dateAfter, maxReceiptBytes, receiptFileTypes } from "../../../packages/contracts/src/trip-notebook.ts";
 import type { BookingKind, Notebook, ReceiptDraft, ReceiptFields, Workspace } from "../../../packages/contracts/src/trip-notebook.ts";
@@ -21,10 +22,10 @@ async function encodeFile(file: File): Promise<string> {
 
 type Props = {
   workspace: Workspace; notebook: Notebook; client: WorkspaceClient; tripId: string; initialActivity?: string;
-  daily?: boolean; gmail?: boolean; today: string; initialize(): Promise<void>; refresh(): Promise<void>; done(activity: string | null): void;
+  initialFile?: File; daily?: boolean; gmail?: boolean; today: string; initialize(): Promise<void>; refresh(): Promise<void>; done(activity: string | null): void;
 };
 
-export function WorkspaceReceipts({ workspace, notebook, client, tripId, initialActivity, daily, gmail, today, initialize, refresh, done }: Props) {
+export function WorkspaceReceipts({ workspace, notebook, client, tripId, initialActivity, initialFile, daily, gmail, today, initialize, refresh, done }: Props) {
   const [drafts, setDrafts] = useState<ReceiptDraft[]>([]);
   const [draft, setDraft] = useState<ReceiptDraft>();
   const [fields, setFields] = useState<ReceiptFields>();
@@ -40,7 +41,7 @@ export function WorkspaceReceipts({ workspace, notebook, client, tripId, initial
   const pairVersion = useRef(0);
   useEffect(() => {
     let active = true;
-    client.drafts(tripId).then(value => { if (active) setDrafts(value); }, failure => {
+    client.drafts(tripId).then(value => { if (active) setDrafts(existing => [...existing, ...value.filter(v => !existing.some(d => d.id === v.id))]); }, failure => {
       if (active) setIssue(failure instanceof Error ? failure.message : "无法读取草稿。");
     });
     return () => { active = false; };
@@ -58,7 +59,12 @@ export function WorkspaceReceipts({ workspace, notebook, client, tripId, initial
     setExpenseDate(daily && value.fields.date ? value.fields.date : today);
   }
 
-  async function upload(fileList: FileList | null) {
+  const started = useRef(false);
+  useEffect(() => {
+    if (initialFile && !started.current) { started.current = true; void upload([initialFile]); }
+  }, [initialFile]);
+
+  async function upload(fileList: FileList | File[] | null) {
     const files = [...(fileList ?? [])];
     if (!files.length || pending) return;
     setIssue("");
@@ -81,7 +87,7 @@ export function WorkspaceReceipts({ workspace, notebook, client, tripId, initial
         attachments.push({ name: file.name.slice(0, 180), mime, data: await encodeFile(file) });
       }
       const value = await client.upload(tripId, { files: attachments, text });
-      setDrafts(items => [value, ...items]);
+      setDrafts(items => [value, ...items.filter(d => d.id !== value.id)]);
       selectDraft(value);
       if (files.length === 1) setPreview({ url: URL.createObjectURL(files[0]), mime: attachments[0].mime, name: files[0].name });
       else setPreview(undefined);
@@ -156,8 +162,10 @@ export function WorkspaceReceipts({ workspace, notebook, client, tripId, initial
       {draft.duplicateId && <p role="status">找到相似凭证，请核对已有预订和账目。</p>}
       {preview && (preview.mime.startsWith("image/") ? <img className="work-proof" src={preview.url} alt={preview.name} />
         : <a href={preview.url} target="_blank" rel="noreferrer">预览原 PDF</a>)}
-      {draft.files.length > 0 && <div className="work-actions">{draft.files.map((file, index) => <button type="button" className="work-link" key={index}
-        onClick={() => void client.download(tripId, draft.id, index, file.name).catch(failure => setIssue(failure.message))}>{file.name}</button>)}</div>}
+      {draft.files.length > 0 && <div className="work-actions">{draft.files.map((file, index) => <Fragment key={index}><button type="button" className="work-link"
+        onClick={() => void client.download(tripId, draft.id, index, file.name).catch(failure => setIssue(failure.message))}>{file.name}</button>
+          {file.mime === "application/pdf" && <ReceiptWalletButton client={client} tripId={tripId} receiptId={draft.id}
+            index={index} name={file.name} fields={fields} />}</Fragment>)}</div>}
       {input("票据名称", "title")}
       <div className="work-two">{input("行程或消费日期", "date", "date")}{input("结束日期", "endDate", "date")}{input("时间", "time", "time")}
         {input("订单号", "order")}{input("金额", "amount")}{input("币种", "currency")}
@@ -204,8 +212,10 @@ export function WorkspaceReceipts({ workspace, notebook, client, tripId, initial
     </details>
     {workspace.receipts.length > 0 && <details><summary>已保存凭证 ({workspace.receipts.length})</summary>
       <ul className="work-list">{workspace.receipts.map(value => <li key={value.id}><strong>{value.fields.title || value.files[0]?.name || "Gmail 票据"}</strong>
-        <div className="work-actions">{value.files.map((file, index) => <button type="button" className="work-link" key={index}
-          onClick={() => void client.download(tripId, value.id, index, file.name).catch(failure => setIssue(failure.message))}>{file.name}</button>)}</div></li>)}</ul>
+        <div className="work-actions">{value.files.map((file, index) => <Fragment key={index}><button type="button" className="work-link"
+          onClick={() => void client.download(tripId, value.id, index, file.name).catch(failure => setIssue(failure.message))}>{file.name}</button>
+          {file.mime === "application/pdf" && <ReceiptWalletButton client={client} tripId={tripId} receiptId={value.id}
+            index={index} name={file.name} fields={value.fields} />}</Fragment>)}</div></li>)}</ul>
     </details>}
   </div>;
 }

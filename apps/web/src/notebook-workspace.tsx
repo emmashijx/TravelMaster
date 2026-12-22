@@ -19,6 +19,7 @@ import type { ImportedActivity, ImportRange } from "./itinerary-import.ts";
 import { notebookDocument } from "./notebook-template.ts";
 import "./notebook-workspace.css";
 
+const WalletDialog = lazy(() => import("./wallet-dialog.tsx").then(module => ({ default: module.WalletDialog })));
 const WorkspacePanelDialog = lazy(() => import("./workspace-panels.tsx").then(module => ({ default: module.WorkspacePanelDialog })));
 
 const liveDecisions = createDecisionClient();
@@ -39,6 +40,7 @@ export function TripWorkspace({ client, canCreate, useLiveDecisions = false, ren
   const [trips, setTrips] = useState<Trip[]>();
   const [loadError, setLoadError] = useState("");
   const [selected, setSelected] = useState("");
+  const [wallet, setWallet] = useState(false);
   const [creating, setCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [panel, setPanel] = useState<WorkspacePanel>();
@@ -73,6 +75,7 @@ export function TripWorkspace({ client, canCreate, useLiveDecisions = false, ren
     setShowMembers(false);
     setConfirmDelete(false);
     setPanel(undefined);
+    setWallet(false);
     setSelected(id);
   }, []);
 
@@ -153,6 +156,7 @@ export function TripWorkspace({ client, canCreate, useLiveDecisions = false, ren
   useEffect(() => {
     function message(event: MessageEvent) {
       if (event.source !== frame.current?.contentWindow || event.origin !== location.origin) return;
+      if (event.data?.type === "travelmaster-wallet" && trip && trip.id === event.data.id) setWallet(true);
       if (event.data?.type === "travelmaster-create" && canCreate) setCreating(true);
       if (event.data?.type === "travelmaster-select" && trips?.some(t => t.id === event.data.id)) {
         switchTrip(event.data.id);
@@ -172,6 +176,7 @@ export function TripWorkspace({ client, canCreate, useLiveDecisions = false, ren
         if (event.data.type === "travelmaster-workspace-open") {
           const kind = event.data.panel;
           const id = typeof event.data.recordId === "string" ? event.data.recordId : undefined;
+          if (kind === "wallet") setWallet(true);
           if (kind === "activity" || kind === "checklist" || kind === "map" || kind === "consumption") setPanel({ kind, id });
           if (kind === "receipts" && workspace.actor.role !== "viewer") setPanel({ kind, daily: id === "daily", gmail: id === "gmail" });
           if (kind === "booking" && workspace.actor.role !== "viewer") setPanel({ kind });
@@ -218,6 +223,12 @@ export function TripWorkspace({ client, canCreate, useLiveDecisions = false, ren
     {document && (!hasWorkspace || workspace) && <iframe ref={frame} className="notebook-frame" title="旅行手记" srcDoc={document} onLoad={() => {
       syncFrame(); syncNotebookFrame();
     }} />}
+    {wallet && <Suspense fallback={<p role="status">正在加载制票工具…</p>}>
+      <WalletDialog client={workspaceClient ?? liveWorkspace} close={() => setWallet(false)}
+        attach={workspace && workspace.actor.role !== "viewer" ? file => {
+          setWallet(false); setPanel({ kind: "receipts", file });
+        } : undefined} />
+    </Suspense>}
     {trip && panel && workspace && notebook && workspaceClient && itineraryAgenda && <Suspense fallback={<p role="status">正在加载…</p>}><WorkspacePanelDialog
       key={trip.id} panel={panel} trip={trip} today={itineraryAgenda.date} workspace={workspace} notebook={notebook}
       client={workspaceClient} save={next => saveNotebook(notebook, next)}
@@ -242,7 +253,7 @@ export function TripWorkspace({ client, canCreate, useLiveDecisions = false, ren
         if (!notebook?.travelmasterImport) throw new Error("行程页已刷新，请重新打开导入窗口。");
         return notebook.travelmasterImport(rows);
       }} />}
-    {trips?.length === 0 && <section className="empty-workspace"><h1>我的旅行</h1><p>暂无可查看的旅行。</p>{canCreate && <button onClick={() => setCreating(true)}>＋ 新建旅行</button>}</section>}
+    {trips?.length === 0 && <section className="empty-workspace"><h1>我的旅行</h1><p>暂无可查看的旅行。</p><button type="button" onClick={() => setWallet(true)}>钱包制票</button>{" "}{canCreate && <button onClick={() => setCreating(true)}>＋ 新建旅行</button>}</section>}
     {creating && <div className="create-backdrop"><section className="create-dialog" role="dialog" aria-modal="true" aria-labelledby="trip-create"><header><h2 id="trip-create">新建旅行</h2><button type="button" onClick={() => setCreating(false)} aria-label="关闭">×</button></header><TripForm onSave={async input => {
       const trip = await client.create(input);
       setTrips(current => [trip, ...(current ?? [])]);setSelected(trip.id);setCreating(false);

@@ -16,3 +16,4 @@
 @media(max-width:560px){.booking-actions:not([hidden]){justify-content:flex-start}#bookinglist .empty .booking-actions{display:grid;justify-items:stretch;justify-content:center}}
 
 #tripdialog .trip-delete-entry{margin-right:auto;background:transparent;border-color:transparent;color:var(--action);text-decoration:underline;text-underline-offset:3px}
+@media(max-width:650px){.nav{flex-wrap:wrap}.nav [data-workspace-panel="wallet"]{white-space:nowrap}}
